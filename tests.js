@@ -261,6 +261,34 @@
   const snapA = getMotorSnapshot(mA);
   assert(typeof snapA.rpm === "number" && Number.isFinite(snapA.rpm), "getMotorSnapshot returns finite RPM");
 
+  // --- Phase 7 Milestone 2: Stability & Tuning Regression Tests ---
+  // Equivalent elapsed-time simulation at 30fps vs 60fps over 0.5s
+  const m30 = createMotor();
+  const m60 = createMotor();
+  for (let i = 0; i < 15; i++) updateMotor(m30, 8.0, 1 / 30);
+  for (let i = 0; i < 30; i++) updateMotor(m60, 8.0, 1 / 60);
+  assert(approx(m30.angularVelocity, m60.angularVelocity, 1e-3), "30fps and 60fps converge to same angularVelocity");
+
+  // Large frame-time spike clamped safely
+  const mSpike = createMotor();
+  updateMotor(mSpike, 12.0, 5.0);
+  assert(Number.isFinite(mSpike.angularVelocity) && mSpike.angularVelocity <= 25.0, "Large dt spike clamped safely");
+
+  // Extremely small timestep
+  const mTiny = createMotor();
+  updateMotor(mTiny, 12.0, 1e-6);
+  assert(Number.isFinite(mTiny.angularVelocity) && mTiny.angularVelocity > 0, "Tiny dt advances cleanly");
+
+  // Long-running stability & max speed bound
+  const mLong = createMotor();
+  for (let i = 0; i < 600; i++) updateMotor(mLong, 12.0, 1 / 60);
+  assert(Number.isFinite(mLong.angularVelocity) && mLong.angularVelocity <= 25.0, "Long-run speed stays bounded");
+
+  // Voltage change during rotation
+  const vBefore = mLong.angularVelocity;
+  for (let i = 0; i < 30; i++) updateMotor(mLong, 3.0, 1 / 60);
+  assert(mLong.angularVelocity < vBefore, "Lowering voltage during rotation decelerates motor");
+
   print(`All Tests (Potentiometer, Input, Renderer, Motors): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);

@@ -143,14 +143,22 @@
 
     const drive = safeVoltage / motor.maxVoltage;
     const driveTorque = motor.maxTorque * drive;
-    const netTorque = driveTorque - motor.damping * motor.angularVelocity;
-    const alpha = netTorque / motor.inertia;
+    const maxOmega = motor.maxAngularVelocity || 25.0;
+
+    const MAX_SUBSTEP = 1 / 120;
+    let remaining = safeDt;
+    while (remaining > 0) {
+      const step = Math.min(remaining, MAX_SUBSTEP);
+      const netTorque = driveTorque - motor.damping * motor.angularVelocity;
+      const alpha = netTorque / motor.inertia;
+      motor.angularVelocity = Math.max(0, Math.min(maxOmega, motor.angularVelocity + alpha * step));
+      motor.angle = (motor.angle + motor.angularVelocity * step) % (Math.PI * 2);
+      remaining -= step;
+    }
 
     motor.voltage = safeVoltage;
     motor.drive = drive;
     motor.torque = driveTorque;
-    motor.angularVelocity = Math.max(0, motor.angularVelocity + alpha * safeDt);
-    motor.angle = (motor.angle + motor.angularVelocity * safeDt) % (Math.PI * 2);
     motor.rpm = (motor.angularVelocity * 60) / (Math.PI * 2);
 
     return motor;
