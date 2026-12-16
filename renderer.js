@@ -1,0 +1,157 @@
+((globalScope) => {
+  "use strict";
+
+  function drawTerminalNode(ctx, x, y, label, voltage, totalVoltage) {
+    const ratio = totalVoltage > 0 ? Math.max(0, Math.min(1, voltage / totalVoltage)) : 0;
+
+    ctx.save();
+    // Outer brass mounting collar
+    ctx.fillStyle = "#2b1c0e";
+    ctx.strokeStyle = "#8c5c28";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(x, y, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner amber core with voltage-proportional intensity
+    const glow = ctx.createRadialGradient(x, y, 2, x, y, 16);
+    glow.addColorStop(0, `rgba(255, 214, 128, ${0.35 + ratio * 0.65})`);
+    glow.addColorStop(0.6, `rgba(224, 134, 34, ${0.25 + ratio * 0.55})`);
+    glow.addColorStop(1, "rgba(70, 32, 8, 0.9)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, y, 14, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Center rivet
+    ctx.fillStyle = "#d99b43";
+    ctx.beginPath();
+    ctx.arc(x, y, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Terminal label & live voltage readout
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(243, 213, 165, 0.72)";
+    ctx.font = "600 11px system-ui, -apple-system, sans-serif";
+    ctx.fillText(label, x, y - 34);
+
+    ctx.fillStyle = `rgba(248, 198, 108, ${0.65 + ratio * 0.35})`;
+    ctx.font = "700 14px system-ui, -apple-system, sans-serif";
+    ctx.fillText(`${voltage.toFixed(1)} V`, x, y + 44);
+    ctx.restore();
+  }
+
+  function drawPotentiometer(ctx, { track, potentiometer, getKnobPosition, isDragging = false, elapsed = 0 }) {
+    const { x1, y1, x2, y2, knobRadius = 24 } = track;
+    const trackLen = x2 - x1;
+    const trackHeight = 24;
+    const topY = y1 - trackHeight / 2;
+
+    ctx.save();
+
+    // Recessed stone/brass housing bar
+    ctx.fillStyle = "#160e08";
+    ctx.strokeStyle = "rgba(168, 106, 38, 0.35)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x1 - 16, topY - 8, trackLen + 32, trackHeight + 16, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    // Layered translucent amber-resin resistance track
+    const amberGrad = ctx.createLinearGradient(x1, topY, x1, topY + trackHeight);
+    amberGrad.addColorStop(0, "rgba(186, 98, 22, 0.85)");
+    amberGrad.addColorStop(0.35, "rgba(235, 148, 44, 0.92)");
+    amberGrad.addColorStop(0.7, "rgba(196, 104, 24, 0.88)");
+    amberGrad.addColorStop(1, "rgba(102, 48, 10, 0.95)");
+    ctx.fillStyle = amberGrad;
+    ctx.beginPath();
+    ctx.roundRect(x1, topY, trackLen, trackHeight, 8);
+    ctx.fill();
+
+    // Internal glowing resin veins
+    const pulse = 0.75 + Math.sin(elapsed * 2.0) * 0.15;
+    ctx.strokeStyle = `rgba(255, 212, 128, ${0.28 * pulse})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x1 + 14, y1 - 3);
+    ctx.bezierCurveTo(x1 + trackLen * 0.33, y1 - 8, x1 + trackLen * 0.66, y1 + 5, x2 - 14, y1 - 2);
+    ctx.stroke();
+
+    // Polished top highlight
+    ctx.strokeStyle = "rgba(255, 232, 185, 0.28)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x1 + 10, topY + 3);
+    ctx.lineTo(x2 - 10, topY + 3);
+    ctx.stroke();
+
+    // Tick marks along the track (0%, 25%, 50%, 75%, 100%)
+    ctx.strokeStyle = "rgba(243, 213, 165, 0.25)";
+    ctx.lineWidth = 1;
+    for (let i = 1; i < 4; i++) {
+      const tx = x1 + trackLen * (i / 4);
+      ctx.beginPath();
+      ctx.moveTo(tx, topY - 4);
+      ctx.lineTo(tx, topY);
+      ctx.stroke();
+    }
+
+    // Fixed terminal nodes
+    drawTerminalNode(ctx, x1, y1, "MOTOR A", potentiometer.voltageA, potentiometer.totalVoltage);
+    drawTerminalNode(ctx, x2, y2, "MOTOR B", potentiometer.voltageB, potentiometer.totalVoltage);
+
+    // Movable brass-and-amber wiper knob (exact center from input.js geometry)
+    const knob = getKnobPosition(track, potentiometer.wiperPosition);
+
+    // Subtle drop shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+    ctx.beginPath();
+    ctx.arc(knob.x, knob.y + 4, knobRadius + 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Brass outer ring
+    const brassGrad = ctx.createLinearGradient(knob.x, knob.y - knobRadius, knob.x, knob.y + knobRadius);
+    brassGrad.addColorStop(0, isDragging ? "#f2be6b" : "#d99b43");
+    brassGrad.addColorStop(0.5, "#9c6422");
+    brassGrad.addColorStop(1, "#5c3710");
+    ctx.fillStyle = brassGrad;
+    ctx.strokeStyle = isDragging ? "#ffe0a3" : "#c78632";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(knob.x, knob.y, knobRadius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner amber jewel
+    const jewelGrad = ctx.createRadialGradient(knob.x - 3, knob.y - 3, 2, knob.x, knob.y, knobRadius * 0.58);
+    jewelGrad.addColorStop(0, "#ffe4a8");
+    jewelGrad.addColorStop(0.55, "#e08b28");
+    jewelGrad.addColorStop(1, "#70360a");
+    ctx.fillStyle = jewelGrad;
+    ctx.beginPath();
+    ctx.arc(knob.x, knob.y, knobRadius * 0.55, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Center indicator notch
+    ctx.strokeStyle = "rgba(255, 240, 205, 0.7)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(knob.x, knob.y - knobRadius + 3);
+    ctx.lineTo(knob.x, knob.y - knobRadius + 9);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  const api = {
+    drawPotentiometer,
+  };
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = api;
+  } else {
+    globalScope.AmberRenderer = api;
+  }
+})(typeof window !== "undefined" ? window : globalThis);

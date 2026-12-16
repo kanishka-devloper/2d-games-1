@@ -189,7 +189,40 @@
   ctrl2.destroy();
   assert(blurHandler === null, "destroy() cleans up blur listener idempotently");
 
-  print(`Potentiometer & Input Tests: ${passed} passed, ${failed} failed`);
+  // --- Phase 6: Renderer Geometry Consistency Test ---
+  const { drawPotentiometer } = typeof AmberRenderer !== "undefined" ? AmberRenderer : require("./renderer.js");
+  let arcCalls = [];
+  const noop = () => {};
+  const mockCtx = {
+    save: noop,
+    restore: noop,
+    beginPath: noop,
+    roundRect: noop,
+    fill: noop,
+    stroke: noop,
+    moveTo: noop,
+    lineTo: noop,
+    bezierCurveTo: noop,
+    fillText: noop,
+    arc: (x, y, r) => { arcCalls.push({ x, y, r }); },
+    createLinearGradient: () => ({ addColorStop: noop }),
+    createRadialGradient: () => ({ addColorStop: noop }),
+  };
+  const renderPot = createPotentiometer({ wiperPosition: 0.25 });
+  drawPotentiometer(mockCtx, {
+    track: DEFAULT_TRACK,
+    potentiometer: renderPot,
+    getKnobPosition,
+    isDragging: false,
+    elapsed: 0,
+  });
+  const expectedKnob = getKnobPosition(DEFAULT_TRACK, 0.25);
+  const renderedKnobArc = arcCalls.find(
+    (c) => approx(c.x, expectedKnob.x) && approx(c.y, expectedKnob.y) && c.r === DEFAULT_TRACK.knobRadius
+  );
+  assert(Boolean(renderedKnobArc), "Renderer draws wiper knob at exact input.js coordinates");
+
+  print(`Potentiometer, Input & Renderer Tests: ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);
   }

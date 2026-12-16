@@ -402,6 +402,13 @@
     drawRockFormations();
     drawAmberVeinsAndFossils();
     drawMechanicalWorkbench();
+    window.AmberRenderer.drawPotentiometer(ctx, {
+      track: state.track,
+      potentiometer: state.potentiometer,
+      getKnobPosition: window.AmberInput.getKnobPosition,
+      isDragging: inputController.isDragging(),
+      elapsed: state.elapsed,
+    });
     drawParticles();
 
     ctx.restore();
