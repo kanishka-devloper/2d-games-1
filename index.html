@@ -32,6 +32,20 @@
 
       <div class="canvas-stage">
         <canvas id="game-canvas" aria-label="Amber Potentiometer game canvas"></canvas>
+
+        <div id="state-overlay" class="state-overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+          <div class="overlay-card">
+            <p class="overlay-kicker" id="overlay-kicker">G1195 • FOSSILIZED CAVERN</p>
+            <h1 class="overlay-title" id="overlay-title">AMBER POTENTIOMETER</h1>
+            <p class="overlay-desc" id="overlay-desc">
+              Slide wiper contacts along amber-resin tracks to divide voltage between twin motors and align the coupled puzzle rings.
+            </p>
+            <div class="overlay-actions">
+              <button type="button" id="btn-primary" class="btn btn-primary">START</button>
+              <button type="button" id="btn-secondary" class="btn btn-secondary" hidden>MAIN MENU</button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <footer class="hud-bottom">
@@ -42,7 +56,7 @@
           <span class="sep">•</span>
           <span>SPACE: PAUSE</span>
         </div>
-        <div class="status-pill" id="hud-status">STANDBY</div>
+        <div class="status-pill" id="hud-status">MENU</div>
       </footer>
     </section>
   </main>

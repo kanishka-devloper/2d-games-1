@@ -4,6 +4,22 @@
   const LOGICAL_WIDTH = 1280;
   const LOGICAL_HEIGHT = 720;
 
+  const STATES = Object.freeze({
+    MENU: "MENU",
+    PLAYING: "PLAYING",
+    PAUSED: "PAUSED",
+    WON: "WON",
+    LOST: "LOST",
+  });
+
+  const ALLOWED_TRANSITIONS = Object.freeze({
+    [STATES.MENU]: [STATES.PLAYING],
+    [STATES.PLAYING]: [STATES.PAUSED, STATES.WON, STATES.LOST, STATES.PLAYING],
+    [STATES.PAUSED]: [STATES.PLAYING, STATES.MENU],
+    [STATES.WON]: [STATES.PLAYING, STATES.MENU],
+    [STATES.LOST]: [STATES.PLAYING, STATES.MENU],
+  });
+
   const canvas = document.getElementById("game-canvas");
   if (!canvas) {
     throw new Error("Missing #game-canvas element.");
@@ -14,10 +30,20 @@
     throw new Error("2D rendering context unavailable.");
   }
 
+  const overlay = document.getElementById("state-overlay");
+  const overlayKicker = document.getElementById("overlay-kicker");
+  const overlayTitle = document.getElementById("overlay-title");
+  const overlayDesc = document.getElementById("overlay-desc");
+  const btnPrimary = document.getElementById("btn-primary");
+  const btnSecondary = document.getElementById("btn-secondary");
+  const hudStatus = document.getElementById("hud-status");
+
   const state = {
+    mode: STATES.MENU,
     dpr: 1,
     elapsed: 0,
     lastTimestamp: 0,
+    rafId: null,
     particles: createParticles(28),
   };
 
@@ -35,6 +61,126 @@
       });
     }
     return list;
+  }
+
+  function resetPlayableSession() {
+    state.elapsed = 0;
+  }
+
+  function syncHud() {
+    if (!hudStatus) return;
+    const labels = {
+      [STATES.MENU]: "MENU",
+      [STATES.PLAYING]: "ACTIVE",
+      [STATES.PAUSED]: "PAUSED",
+      [STATES.WON]: "ALIGNED",
+      [STATES.LOST]: "OVERLOAD",
+    };
+    hudStatus.textContent = labels[state.mode] || state.mode;
+  }
+
+  function syncOverlay() {
+    if (!overlay || !overlayKicker || !overlayTitle || !overlayDesc || !btnPrimary || !btnSecondary) {
+      return;
+    }
+
+    if (state.mode === STATES.PLAYING) {
+      overlay.hidden = true;
+      return;
+    }
+
+    overlay.hidden = false;
+
+    if (state.mode === STATES.MENU) {
+      overlayKicker.textContent = "G1195 • FOSSILIZED CAVERN";
+      overlayTitle.textContent = "AMBER POTENTIOMETER";
+      overlayDesc.textContent =
+        "Slide wiper contacts along amber-resin tracks to divide voltage between twin motors and align the coupled puzzle rings.";
+      btnPrimary.textContent = "START";
+      btnSecondary.hidden = true;
+    } else if (state.mode === STATES.PAUSED) {
+      overlayKicker.textContent = "SYSTEM SUSPENDED";
+      overlayTitle.textContent = "PAUSED";
+      overlayDesc.textContent = "Press Space or click Resume to continue.";
+      btnPrimary.textContent = "RESUME";
+      btnSecondary.textContent = "MAIN MENU";
+      btnSecondary.hidden = false;
+    } else if (state.mode === STATES.WON) {
+      overlayKicker.textContent = "CAVERN RESONANCE LOCKED";
+      overlayTitle.textContent = "PUZZLE ALIGNED";
+      overlayDesc.textContent = "All coupled rings stabilized. Level progression will unlock in a later phase.";
+      btnPrimary.textContent = "REPLAY";
+      btnSecondary.textContent = "MAIN MENU";
+      btnSecondary.hidden = false;
+    } else if (state.mode === STATES.LOST) {
+      overlayKicker.textContent = "MOTOR INTEGRITY FAILURE";
+      overlayTitle.textContent = "SYSTEM OVERLOAD";
+      overlayDesc.textContent = "The amber mechanism jammed or overloaded. Restart to try again.";
+      btnPrimary.textContent = "RESTART";
+      btnSecondary.textContent = "MAIN MENU";
+      btnSecondary.hidden = false;
+    }
+  }
+
+  function transitionTo(nextMode) {
+    const allowed = ALLOWED_TRANSITIONS[state.mode];
+    if (!allowed || !allowed.includes(nextMode)) {
+      return false;
+    }
+
+    if (nextMode === STATES.PLAYING && state.mode !== STATES.PAUSED) {
+      resetPlayableSession();
+    }
+
+    state.mode = nextMode;
+    syncHud();
+    syncOverlay();
+    return true;
+  }
+
+  function restartSession() {
+    if (state.mode === STATES.MENU) return false;
+    resetPlayableSession();
+    state.mode = STATES.PLAYING;
+    syncHud();
+    syncOverlay();
+    return true;
+  }
+
+  function handlePrimaryAction() {
+    if (state.mode === STATES.MENU || state.mode === STATES.PAUSED) {
+      transitionTo(STATES.PLAYING);
+    } else if (state.mode === STATES.WON || state.mode === STATES.LOST) {
+      restartSession();
+    }
+  }
+
+  function handleSecondaryAction() {
+    if (state.mode === STATES.PAUSED || state.mode === STATES.WON || state.mode === STATES.LOST) {
+      transitionTo(STATES.MENU);
+    }
+  }
+
+  function handleKeyDown(event) {
+    if (event.code === "Space") {
+      if (state.mode === STATES.PLAYING) {
+        event.preventDefault();
+        transitionTo(STATES.PAUSED);
+      } else if (state.mode === STATES.PAUSED) {
+        event.preventDefault();
+        transitionTo(STATES.PLAYING);
+      }
+    } else if (event.code === "KeyR") {
+      if (state.mode !== STATES.MENU) {
+        event.preventDefault();
+        restartSession();
+      }
+    } else if (event.code === "Escape") {
+      if (state.mode === STATES.PAUSED || state.mode === STATES.WON || state.mode === STATES.LOST) {
+        event.preventDefault();
+        transitionTo(STATES.MENU);
+      }
+    }
   }
 
   function resizeCanvas() {
@@ -61,6 +207,9 @@
   }
 
   function update(dt) {
+    if (state.mode !== STATES.PLAYING) {
+      return;
+    }
     state.elapsed += dt;
     for (const p of state.particles) {
       p.y += p.vy * dt;
@@ -82,7 +231,6 @@
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-    // Subtle central workbench illumination
     const pulse = 0.92 + Math.sin(state.elapsed * 1.1) * 0.08;
     const centerGlow = ctx.createRadialGradient(
       LOGICAL_WIDTH * 0.5,
@@ -100,7 +248,6 @@
   }
 
   function drawRockFormations() {
-    // Distant rock silhouette
     ctx.fillStyle = "#160e08";
     ctx.beginPath();
     ctx.moveTo(0, 120);
@@ -115,7 +262,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Left and right cavern wall framing
     ctx.fillStyle = "#120b06";
     ctx.beginPath();
     ctx.moveTo(0, 0);
@@ -139,7 +285,6 @@
   }
 
   function drawAmberVeinsAndFossils() {
-    // Translucent amber resin veins embedded in left/right walls
     const veins = [
       { x1: 28, y1: 95, x2: 112, y2: 260, w: 14 },
       { x1: 42, y1: 360, x2: 118, y2: 530, w: 10 },
@@ -161,7 +306,6 @@
       ctx.stroke();
     }
 
-    // Fossil spiral inclusions suspended in amber pockets
     drawFossilSpiral(74, 185, 22);
     drawFossilSpiral(LOGICAL_WIDTH - 76, 215, 20);
   }
@@ -191,7 +335,6 @@
   }
 
   function drawMechanicalWorkbench() {
-    // Central recessed ancient-mechanical plate for future potentiometer & gears
     const plateX = 180;
     const plateY = 90;
     const plateW = LOGICAL_WIDTH - 360;
@@ -206,7 +349,6 @@
     ctx.fill();
     ctx.stroke();
 
-    // Subtle conduit guide lines
     ctx.strokeStyle = "rgba(224, 145, 50, 0.12)";
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -214,7 +356,6 @@
     ctx.lineTo(plateX + plateW - 40, LOGICAL_HEIGHT * 0.68);
     ctx.stroke();
 
-    // Corner rivets
     const rivets = [
       [plateX + 18, plateY + 18],
       [plateX + plateW - 18, plateY + 18],
@@ -262,10 +403,23 @@
     update(dt);
     renderScene();
 
-    window.requestAnimationFrame(frame);
+    state.rafId = window.requestAnimationFrame(frame);
   }
 
+  if (btnPrimary) btnPrimary.addEventListener("click", handlePrimaryAction);
+  if (btnSecondary) btnSecondary.addEventListener("click", handleSecondaryAction);
+  window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("resize", resizeCanvas);
+
+  window.AmberGame = {
+    STATES,
+    getState: () => state.mode,
+    transitionTo,
+    restartSession,
+  };
+
   resizeCanvas();
-  window.requestAnimationFrame(frame);
+  syncHud();
+  syncOverlay();
+  state.rafId = window.requestAnimationFrame(frame);
 })();
