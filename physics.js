@@ -540,6 +540,125 @@
     });
   }
 
+  function validateResinHazardConfig(hazardConfigs) {
+    if (!Array.isArray(hazardConfigs)) {
+      return { valid: false, reason: "Hazard configuration must be an array." };
+    }
+    const ids = new Set();
+    for (const cfg of hazardConfigs) {
+      if (!cfg || typeof cfg.id !== "string" || cfg.id.trim() === "") {
+        return { valid: false, reason: "Each hazard must have a non-empty string id." };
+      }
+      if (ids.has(cfg.id)) {
+        return { valid: false, reason: `Duplicate hazard id: ${cfg.id}` };
+      }
+      ids.add(cfg.id);
+
+      if (typeof cfg.x !== "number" || !Number.isFinite(cfg.x)) {
+        return { valid: false, reason: `Invalid x for hazard ${cfg.id}` };
+      }
+      if (cfg.target !== "track" && cfg.target !== "gear") {
+        return { valid: false, reason: `Invalid target '${cfg.target}' for hazard ${cfg.id}` };
+      }
+      if (typeof cfg.interval !== "number" || !Number.isFinite(cfg.interval) || cfg.interval <= 0) {
+        return { valid: false, reason: `Invalid interval for hazard ${cfg.id}` };
+      }
+      if (typeof cfg.fallSpeed !== "number" || !Number.isFinite(cfg.fallSpeed) || cfg.fallSpeed <= 0) {
+        return { valid: false, reason: `Invalid fallSpeed for hazard ${cfg.id}` };
+      }
+      const spawnY = cfg.spawnY !== undefined ? cfg.spawnY : 90;
+      const impactY = cfg.impactY !== undefined ? cfg.impactY : 520;
+      if (!Number.isFinite(spawnY) || !Number.isFinite(impactY) || spawnY >= impactY) {
+        return { valid: false, reason: `Invalid spawnY/impactY for hazard ${cfg.id}` };
+      }
+      if (cfg.initialDelay !== undefined && (typeof cfg.initialDelay !== "number" || !Number.isFinite(cfg.initialDelay) || cfg.initialDelay < 0)) {
+        return { valid: false, reason: `Invalid initialDelay for hazard ${cfg.id}` };
+      }
+      if (cfg.phaseOffset !== undefined && (typeof cfg.phaseOffset !== "number" || !Number.isFinite(cfg.phaseOffset) || cfg.phaseOffset < 0)) {
+        return { valid: false, reason: `Invalid phaseOffset for hazard ${cfg.id}` };
+      }
+    }
+    return { valid: true, reason: null };
+  }
+
+  function createResinDripSpawner(hazardConfigs = []) {
+    const validation = validateResinHazardConfig(hazardConfigs);
+    if (!validation.valid) {
+      return { valid: false, reason: validation.reason, schedules: [], drips: [], impacted: [], nextDripSeq: 1 };
+    }
+    const schedules = hazardConfigs.map((cfg) => ({
+      id: cfg.id,
+      x: cfg.x,
+      target: cfg.target,
+      interval: cfg.interval,
+      fallSpeed: cfg.fallSpeed,
+      spawnY: cfg.spawnY !== undefined ? cfg.spawnY : 90,
+      impactY: cfg.impactY !== undefined ? cfg.impactY : 520,
+      hardenDuration: cfg.hardenDuration !== undefined ? cfg.hardenDuration : 2.5,
+      nextSpawnIn: (cfg.initialDelay || 0) + (cfg.phaseOffset || 0),
+    }));
+    return { valid: true, reason: null, schedules, drips: [], impacted: [], nextDripSeq: 1 };
+  }
+
+  function updateResinDripSpawner(spawner, dt) {
+    if (!spawner || !spawner.valid || typeof dt !== "number" || !Number.isFinite(dt) || dt <= 0) {
+      return spawner;
+    }
+    const safeDt = Math.min(dt, 0.1);
+    const MAX_SUBSTEP = 1 / 120;
+    spawner.impacted = [];
+
+    let remaining = safeDt;
+    while (remaining > 0) {
+      const step = Math.min(remaining, MAX_SUBSTEP);
+
+      for (const sched of spawner.schedules) {
+        sched.nextSpawnIn -= step;
+        if (sched.nextSpawnIn <= 0) {
+          spawner.drips.push({
+            id: `${sched.id}#${spawner.nextDripSeq++}`,
+            hazardId: sched.id,
+            x: sched.x,
+            y: sched.spawnY,
+            vy: sched.fallSpeed,
+            target: sched.target,
+            impactY: sched.impactY,
+            hardenDuration: sched.hardenDuration,
+            status: "falling",
+          });
+          sched.nextSpawnIn += sched.interval;
+        }
+      }
+
+      const stillFalling = [];
+      for (const drip of spawner.drips) {
+        drip.y += drip.vy * step;
+        if (drip.y >= drip.impactY) {
+          drip.y = drip.impactY;
+          drip.status = "impacted";
+          spawner.impacted.push(drip);
+        } else {
+          stillFalling.push(drip);
+        }
+      }
+      spawner.drips = stillFalling;
+
+      remaining -= step;
+    }
+    return spawner;
+  }
+
+  function getResinDripSpawnerSnapshot(spawner) {
+    if (!spawner || !spawner.valid) {
+      return Object.freeze({ valid: false, drips: Object.freeze([]), impacted: Object.freeze([]) });
+    }
+    return Object.freeze({
+      valid: true,
+      drips: Object.freeze(spawner.drips.map((d) => Object.freeze({ ...d }))),
+      impacted: Object.freeze(spawner.impacted.map((d) => Object.freeze({ ...d }))),
+    });
+  }
+
   const api = {
     DEFAULT_TOTAL_VOLTAGE,
     DEFAULT_TOTAL_RESISTANCE,
@@ -568,6 +687,10 @@
     createMotorMonitor,
     updateMotorMonitor,
     getMotorMonitorSnapshot,
+    validateResinHazardConfig,
+    createResinDripSpawner,
+    updateResinDripSpawner,
+    getResinDripSpawnerSnapshot,
   };
 
   if (typeof module !== "undefined" && module.exports) {

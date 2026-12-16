@@ -584,7 +584,50 @@
   const invalidMon = createMotorMonitor({ overloadLimit: -5, overloadGraceSeconds: 0, stallSpeedThreshold: -1 });
   assert(invalidMon.overloadLimit > 0 && invalidMon.overloadGraceSeconds > 0 && invalidMon.stallSpeedThreshold >= 0, "Invalid monitor config falls back safely");
 
-  print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings, Levels, Monitors): ${passed} passed, ${failed} failed`);
+  // --- Phase 14 Milestone 1: Core Resin Drip Spawner Tests ---
+  const {
+    validateResinHazardConfig,
+    createResinDripSpawner,
+    updateResinDripSpawner,
+    getResinDripSpawnerSnapshot,
+  } = typeof AmberPhysics !== "undefined" ? AmberPhysics : require("./physics.js");
+
+  assert(!validateResinHazardConfig([{ id: "h1", x: 500, target: "invalid", interval: 2, fallSpeed: 100 }]).valid, "Rejects invalid target");
+  assert(!validateResinHazardConfig([{ id: "h1", x: 500, target: "track", interval: 0, fallSpeed: 100 }]).valid, "Rejects zero interval");
+
+  const spawner = createResinDripSpawner([
+    { id: "h1", x: 480, target: "track", interval: 1.0, fallSpeed: 200, spawnY: 100, impactY: 300, initialDelay: 0.2 },
+    { id: "h2", x: 640, target: "gear", interval: 1.5, fallSpeed: 200, spawnY: 100, impactY: 300, initialDelay: 0.5 },
+  ]);
+  assert(spawner.valid, "Resin drip spawner initializes");
+
+  // Before initialDelay
+  updateResinDripSpawner(spawner, 0.1);
+  assert(spawner.drips.length === 0, "No spawn before initialDelay");
+
+  // Trigger h1 at 0.2s
+  updateResinDripSpawner(spawner, 0.1);
+  assert(spawner.drips.length === 1 && spawner.drips[0].hazardId === "h1", "h1 spawns at initialDelay");
+
+  // Advance 0.35s -> h2 spawns at 0.5s, h1 falls
+  for (let i = 0; i < 4; i++) updateResinDripSpawner(spawner, 0.1);
+  assert(spawner.drips.length === 2, "Both staggered hazards active simultaneously");
+
+  // Advance until h1 impacts (total 1.0s from 0.2s = 1.2s)
+  let impactedCount = 0;
+  for (let i = 0; i < 10; i++) {
+    updateResinDripSpawner(spawner, 0.1);
+    impactedCount += spawner.impacted.length;
+  }
+  assert(impactedCount >= 1, "Drip impacts at impactY");
+
+  // Snapshot isolation & large dt bounding
+  const snapD = getResinDripSpawnerSnapshot(spawner);
+  const prevLen = snapD.drips.length;
+  updateResinDripSpawner(spawner, 10.0); // clamped to 0.1s
+  assert(snapD.drips.length === prevLen, "Snapshot is immutable");
+
+  print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings, Levels, Monitors, Spawner): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);
   }
