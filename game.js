@@ -488,9 +488,13 @@
       label: "MOTOR B",
       motor: state.motorB,
     });
-    window.AmberRenderer.drawGearSystem(
+    const gearSnap = window.AmberPhysics.getGearSystemSnapshot(state.gearSystem);
+    const gearLayout = window.AmberRenderer.computeGearLayout(gearSnap);
+    window.AmberRenderer.drawGearSystem(ctx, gearSnap, gearLayout);
+    window.AmberRenderer.drawHardenedGears(
       ctx,
-      window.AmberPhysics.getGearSystemSnapshot(state.gearSystem)
+      window.AmberPhysics.getHardenedGearSnapshot(state.hardenedGears),
+      gearLayout
     );
     window.AmberRenderer.drawRingSystem(
       ctx,
@@ -503,6 +507,15 @@
       isDragging: inputController.isDragging(),
       elapsed: state.elapsed,
     });
+    window.AmberRenderer.drawHardenedTrack(
+      ctx,
+      window.AmberPhysics.getHardenedTrackSnapshot(state.hardenedTrack),
+      state.track
+    );
+    window.AmberRenderer.drawResinDrips(
+      ctx,
+      window.AmberPhysics.getResinDripSpawnerSnapshot(state.dripSpawner)
+    );
     drawParticles();
 
     ctx.restore();

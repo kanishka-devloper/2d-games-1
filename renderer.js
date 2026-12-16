@@ -471,6 +471,86 @@
     }
   }
 
+  function drawResinDrips(ctx, dripSnapshot) {
+    if (!dripSnapshot || !Array.isArray(dripSnapshot.drips)) return;
+    for (const drip of dripSnapshot.drips) {
+      ctx.save();
+      ctx.translate(drip.x, drip.y);
+
+      // Trailing amber streak
+      const trailGrad = ctx.createLinearGradient(0, -24, 0, 0);
+      trailGrad.addColorStop(0, "rgba(235, 148, 44, 0)");
+      trailGrad.addColorStop(1, "rgba(235, 148, 44, 0.45)");
+      ctx.strokeStyle = trailGrad;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(0, -24);
+      ctx.lineTo(0, -4);
+      ctx.stroke();
+
+      // Teardrop body
+      const dropGrad = ctx.createRadialGradient(-2, -2, 1, 0, 0, 9);
+      dropGrad.addColorStop(0, "#ffe4a8");
+      dropGrad.addColorStop(0.55, "#e08b28");
+      dropGrad.addColorStop(1, "rgba(120, 54, 10, 0.92)");
+      ctx.fillStyle = dropGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.quadraticCurveTo(7, -1, 6, 4);
+      ctx.arc(0, 4, 6, 0, Math.PI, false);
+      ctx.quadraticCurveTo(-7, -1, 0, -10);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  function drawHardenedTrack(ctx, hardenedSegments, track) {
+    if (!Array.isArray(hardenedSegments) || hardenedSegments.length === 0 || !track) return;
+    const len = track.x2 - track.x1;
+    for (const seg of hardenedSegments) {
+      const sx = track.x1 + seg.tStart * len;
+      const sw = Math.max(8, (seg.tEnd - seg.tStart) * len);
+      const sy = track.y1 - 14;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(214, 118, 28, 0.78)";
+      ctx.strokeStyle = "#ffd896";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(sx, sy, sw, 28, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      // Duration bar
+      const ratio = Math.max(0, Math.min(1, seg.remaining / 2.5));
+      ctx.fillStyle = "rgba(255, 228, 168, 0.85)";
+      ctx.fillRect(sx + 3, sy + 23, (sw - 6) * ratio, 2);
+      ctx.restore();
+    }
+  }
+
+  function drawHardenedGears(ctx, hardenedGearEffects, gearLayout) {
+    if (!Array.isArray(hardenedGearEffects) || hardenedGearEffects.length === 0 || !Array.isArray(gearLayout)) {
+      return;
+    }
+    const activeByGear = {};
+    for (const eff of hardenedGearEffects) {
+      activeByGear[eff.gearId] = (activeByGear[eff.gearId] || 0) + 1;
+    }
+    for (const item of gearLayout) {
+      if (!activeByGear[item.gear.id]) continue;
+      ctx.save();
+      ctx.strokeStyle = "rgba(245, 168, 56, 0.65)";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(item.x, item.y, item.radius - 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   const api = {
     drawPotentiometer,
     drawMotor,
@@ -481,6 +561,9 @@
     computeRingLayout,
     drawRing,
     drawRingSystem,
+    drawResinDrips,
+    drawHardenedTrack,
+    drawHardenedGears,
   };
 
   if (typeof module !== "undefined" && module.exports) {

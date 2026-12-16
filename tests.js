@@ -766,6 +766,16 @@
   for (let i = 0; i < 3; i++) updateHardenedGears(hgAudit, [], hgAuditSys, 0.1);
   assert(hgAuditSys.byId.g1.extraDamping === 7.0, "Expiring shorter effect preserves remaining effect");
 
+  // --- Phase 16: Resin Drip & Crust Visuals Tests ---
+  const { drawResinDrips, drawHardenedTrack, drawHardenedGears } =
+    typeof AmberRenderer !== "undefined" ? AmberRenderer : require("./renderer.js");
+
+  const dripCtx = { ...ringCtx, quadraticCurveTo: noop, fillRect: noop };
+  drawResinDrips(dripCtx, { drips: [{ id: "d1", x: 500, y: 200 }] });
+  drawHardenedTrack(dripCtx, [{ id: "s1", tStart: 0.4, tEnd: 0.6, remaining: 1.5 }], DEFAULT_TRACK);
+  drawHardenedGears(dripCtx, [{ id: "g1", gearId: "g1" }], gearLayout);
+  assert(true, "Resin drip, hardened track, and hardened gear renderers execute cleanly");
+
   print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings, Levels, Monitors, Spawner, Hardening): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);
