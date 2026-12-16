@@ -307,7 +307,68 @@
   drawMotor(motorCtx, { x: 1020, y: 230, label: "MOTOR B", motor: { voltage: 12, rpm: 180, angle: 2.1 } });
   assert(rotateCalls.length === 2 && approx(rotateCalls[0], 0.5) && approx(rotateCalls[1], 2.1), "Motors render independent angles");
 
-  print(`All Tests (Potentiometer, Input, Renderer, Motors): ${passed} passed, ${failed} failed`);
+  // --- Phase 9: Generic Gear Physics Tests ---
+  const {
+    validateGearConfiguration,
+    createGearSystem,
+    updateGearSystem,
+    getGearSystemSnapshot,
+  } = typeof AmberPhysics !== "undefined" ? AmberPhysics : require("./physics.js");
+
+  // Validation: duplicate IDs, missing source, invalid ratio, circular dependency
+  assert(!validateGearConfiguration([{ id: "g1", driveSource: "A", ratio: 1 }, { id: "g1", driveSource: "B", ratio: 1 }]).valid, "Rejects duplicate gear IDs");
+  assert(!validateGearConfiguration([{ id: "g1", driveSource: "missing", ratio: 1 }]).valid, "Rejects missing driveSource");
+  assert(!validateGearConfiguration([{ id: "g1", driveSource: "A", ratio: 0 }]).valid, "Rejects zero ratio");
+  assert(!validateGearConfiguration([
+    { id: "g1", driveSource: "g2", ratio: 1 },
+    { id: "g2", driveSource: "g1", ratio: 1 },
+  ]).valid, "Rejects circular dependency");
+
+  // 3-gear transmission chain + external mesh direction reversal
+  const chainSys = createGearSystem([
+    { id: "g1", driveSource: "A", ratio: 1.0, externalMesh: true },
+    { id: "g2", driveSource: "g1", ratio: 0.5, externalMesh: true },
+    { id: "g3", driveSource: "g2", ratio: 2.0, externalMesh: true },
+  ]);
+  assert(chainSys.valid && chainSys.gears.length === 3, "3-gear chain initializes");
+
+  const driveMotorA = createMotor();
+  const driveMotorB = createMotor();
+  for (let i = 0; i < 60; i++) {
+    updateMotor(driveMotorA, 12.0, 1 / 60);
+    updateGearSystem(chainSys, driveMotorA, driveMotorB, 1 / 60);
+  }
+  const gSnap = getGearSystemSnapshot(chainSys);
+  assert(gSnap[0].angularVelocity < 0, "External mesh g1 reverses Motor A direction");
+  assert(gSnap[1].angularVelocity > 0, "External mesh g2 reverses g1 direction");
+  assert(gSnap[2].angularVelocity < 0, "External mesh g3 reverses g2 direction");
+  assert(Number.isFinite(gSnap[2].angle), "Long-running gear angle remains finite");
+
+  // Zero-speed source
+  const zeroSys = createGearSystem([{ id: "gz", driveSource: "B", ratio: 1.0 }]);
+  updateGearSystem(zeroSys, driveMotorA, driveMotorB, 0.1);
+  assert(zeroSys.byId.gz.angularVelocity === 0, "Zero-speed Motor B keeps gz at rest");
+
+  // --- Phase 9 Audit: Gear Dynamics Tests ---
+  const dynSys = createGearSystem([
+    { id: "light", driveSource: "A", ratio: 1.0, inertia: 0.5, externalMesh: true },
+    { id: "heavy", driveSource: "A", ratio: 1.0, inertia: 3.0, externalMesh: true },
+  ]);
+  const constMotorA = createMotor();
+  updateMotor(constMotorA, 12.0, 0.1);
+  updateGearSystem(dynSys, constMotorA, driveMotorB, 1 / 60);
+  const wLight1 = Math.abs(dynSys.byId.light.angularVelocity);
+  const wHeavy1 = Math.abs(dynSys.byId.heavy.angularVelocity);
+  assert(wLight1 > 0 && wLight1 < constMotorA.angularVelocity, "Gear accelerates progressively, not instantly");
+  assert(wLight1 > wHeavy1, "Lower inertia gear accelerates faster than higher inertia gear");
+
+  // Gradual deceleration when source stops
+  const stoppedMotorA = createMotor();
+  updateGearSystem(dynSys, stoppedMotorA, driveMotorB, 1 / 60);
+  const wLightAfter = Math.abs(dynSys.byId.light.angularVelocity);
+  assert(wLightAfter < wLight1 && wLightAfter > 0, "Gear decelerates gradually when source stops");
+
+  print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);
   }

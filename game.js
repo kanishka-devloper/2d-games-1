@@ -40,6 +40,11 @@
   const hudVoltageA = document.getElementById("hud-voltage-a");
   const hudVoltageB = document.getElementById("hud-voltage-b");
 
+  const DEFAULT_GEAR_FIXTURE = [
+    { id: "gA", driveSource: "A", ratio: 1.0, externalMesh: true },
+    { id: "gB", driveSource: "B", ratio: 1.0, externalMesh: true },
+  ];
+
   const state = {
     mode: STATES.MENU,
     dpr: 1,
@@ -50,6 +55,7 @@
     potentiometer: window.AmberPhysics.createPotentiometer(),
     motorA: window.AmberPhysics.createMotor(),
     motorB: window.AmberPhysics.createMotor(),
+    gearSystem: window.AmberPhysics.createGearSystem(DEFAULT_GEAR_FIXTURE),
     track: window.AmberInput.DEFAULT_TRACK,
   };
 
@@ -74,6 +80,7 @@
     state.potentiometer = window.AmberPhysics.createPotentiometer();
     state.motorA = window.AmberPhysics.createMotor();
     state.motorB = window.AmberPhysics.createMotor();
+    state.gearSystem = window.AmberPhysics.createGearSystem(DEFAULT_GEAR_FIXTURE);
   }
 
   function syncHud() {
@@ -231,6 +238,7 @@
     state.elapsed += dt;
     window.AmberPhysics.updateMotor(state.motorA, state.potentiometer.voltageA, dt);
     window.AmberPhysics.updateMotor(state.motorB, state.potentiometer.voltageB, dt);
+    window.AmberPhysics.updateGearSystem(state.gearSystem, state.motorA, state.motorB, dt);
     for (const p of state.particles) {
       p.y += p.vy * dt;
       p.x += (p.vx + Math.sin(state.elapsed * 0.8 + p.phase) * 3) * dt;
@@ -470,6 +478,7 @@
       motorA: window.AmberPhysics.getMotorSnapshot(state.motorA),
       motorB: window.AmberPhysics.getMotorSnapshot(state.motorB),
     }),
+    getGears: () => window.AmberPhysics.getGearSystemSnapshot(state.gearSystem),
   };
 
   resizeCanvas();

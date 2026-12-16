@@ -175,6 +175,147 @@
     });
   }
 
+  function createGear(config = {}) {
+    return {
+      id: String(config.id || "gear"),
+      driveSource: config.driveSource || "A",
+      ratio: typeof config.ratio === "number" && Number.isFinite(config.ratio) && config.ratio !== 0 ? config.ratio : 1,
+      externalMesh: config.externalMesh !== false,
+      coupling: typeof config.coupling === "number" && Number.isFinite(config.coupling) && config.coupling > 0 ? config.coupling : 14.0,
+      inertia: typeof config.inertia === "number" && Number.isFinite(config.inertia) && config.inertia > 0 ? config.inertia : 1.0,
+      damping: typeof config.damping === "number" && Number.isFinite(config.damping) && config.damping >= 0 ? config.damping : 0.9,
+      angle: 0,
+      angularVelocity: 0,
+      inputTorque: 0,
+      outputTorque: 0,
+    };
+  }
+
+  function validateGearConfiguration(gearConfigs) {
+    if (!Array.isArray(gearConfigs)) {
+      return { valid: false, reason: "Gear configuration must be an array." };
+    }
+
+    const ids = new Set();
+    for (const cfg of gearConfigs) {
+      if (!cfg || typeof cfg.id !== "string" || cfg.id.trim() === "") {
+        return { valid: false, reason: "Each gear must have a non-empty string id." };
+      }
+      if (ids.has(cfg.id)) {
+        return { valid: false, reason: `Duplicate gear id: ${cfg.id}` };
+      }
+      ids.add(cfg.id);
+
+      if (typeof cfg.ratio !== "number" || !Number.isFinite(cfg.ratio) || cfg.ratio === 0) {
+        return { valid: false, reason: `Invalid ratio for gear ${cfg.id}` };
+      }
+    }
+
+    for (const cfg of gearConfigs) {
+      const src = cfg.driveSource;
+      if (src !== "A" && src !== "B" && !ids.has(src)) {
+        return { valid: false, reason: `Missing driveSource '${src}' for gear ${cfg.id}` };
+      }
+    }
+
+    // Cycle detection
+    const byId = {};
+    for (const cfg of gearConfigs) byId[cfg.id] = cfg;
+
+    const visiting = new Set();
+    const visited = new Set();
+
+    function hasCycle(id) {
+      if (visited.has(id)) return false;
+      if (visiting.has(id)) return true;
+      visiting.add(id);
+      const src = byId[id].driveSource;
+      if (src !== "A" && src !== "B" && hasCycle(src)) {
+        return true;
+      }
+      visiting.delete(id);
+      visited.add(id);
+      return false;
+    }
+
+    for (const cfg of gearConfigs) {
+      if (hasCycle(cfg.id)) {
+        return { valid: false, reason: `Circular dependency detected at gear ${cfg.id}` };
+      }
+    }
+
+    return { valid: true, reason: null };
+  }
+
+  function createGearSystem(gearConfigs = []) {
+    const validation = validateGearConfiguration(gearConfigs);
+    if (!validation.valid) {
+      return { valid: false, reason: validation.reason, gears: [], byId: {} };
+    }
+
+    const gears = gearConfigs.map(createGear);
+    const byId = {};
+    for (const g of gears) byId[g.id] = g;
+    return { valid: true, reason: null, gears, byId };
+  }
+
+  function updateGearSystem(gearSystem, motorA, motorB, dt) {
+    if (!gearSystem || !gearSystem.valid || typeof dt !== "number" || !Number.isFinite(dt) || dt <= 0) {
+      return gearSystem;
+    }
+
+    const safeDt = Math.min(dt, 0.1);
+    const MAX_SUBSTEP = 1 / 120;
+    const MAX_OMEGA = 40.0;
+    let remaining = safeDt;
+
+    while (remaining > 0) {
+      const step = Math.min(remaining, MAX_SUBSTEP);
+      for (const gear of gearSystem.gears) {
+        let sourceOmega = 0;
+        if (gear.driveSource === "A") {
+          sourceOmega = motorA && Number.isFinite(motorA.angularVelocity) ? motorA.angularVelocity : 0;
+        } else if (gear.driveSource === "B") {
+          sourceOmega = motorB && Number.isFinite(motorB.angularVelocity) ? motorB.angularVelocity : 0;
+        } else if (gearSystem.byId[gear.driveSource]) {
+          sourceOmega = gearSystem.byId[gear.driveSource].angularVelocity;
+        }
+
+        const dir = gear.externalMesh ? -1 : 1;
+        const targetOmega = sourceOmega * gear.ratio * dir;
+        const couplingTorque = gear.coupling * (targetOmega - gear.angularVelocity);
+        const netTorque = couplingTorque - gear.damping * gear.angularVelocity;
+        const alpha = netTorque / gear.inertia;
+
+        gear.inputTorque = couplingTorque;
+        gear.outputTorque = netTorque;
+        gear.angularVelocity = Math.max(-MAX_OMEGA, Math.min(MAX_OMEGA, gear.angularVelocity + alpha * step));
+        gear.angle = (gear.angle + gear.angularVelocity * step) % (Math.PI * 2);
+        if (gear.angle < 0) gear.angle += Math.PI * 2;
+      }
+      remaining -= step;
+    }
+
+    return gearSystem;
+  }
+
+  function getGearSystemSnapshot(gearSystem) {
+    if (!gearSystem || !gearSystem.valid) return Object.freeze([]);
+    return Object.freeze(
+      gearSystem.gears.map((g) =>
+        Object.freeze({
+          id: g.id,
+          driveSource: g.driveSource,
+          ratio: g.ratio,
+          angle: g.angle,
+          angularVelocity: g.angularVelocity,
+          inputTorque: g.inputTorque,
+          outputTorque: g.outputTorque,
+        })
+      )
+    );
+  }
+
   const api = {
     DEFAULT_TOTAL_VOLTAGE,
     DEFAULT_TOTAL_RESISTANCE,
@@ -188,6 +329,11 @@
     createMotor,
     updateMotor,
     getMotorSnapshot,
+    createGear,
+    validateGearConfiguration,
+    createGearSystem,
+    updateGearSystem,
+    getGearSystemSnapshot,
   };
 
   if (typeof module !== "undefined" && module.exports) {
