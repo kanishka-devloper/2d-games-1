@@ -299,6 +299,34 @@ body {
   color: rgba(224, 145, 50, 0.45);
 }
 
+.hud-bottom-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-mute {
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 3px 9px;
+  border-radius: 4px;
+  background: rgba(34, 22, 12, 0.9);
+  border: 1px solid rgba(224, 145, 50, 0.3);
+  color: #f3d5a5;
+}
+
+.btn-mute:hover {
+  border-color: #f0b254;
+}
+
+.btn-mute:focus-visible {
+  outline: 2px solid #f7c774;
+  outline-offset: 2px;
+}
+
 .status-pill {
   font-size: 11px;
   font-weight: 700;

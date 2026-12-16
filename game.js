@@ -42,7 +42,9 @@
   const hudVoltageA = document.getElementById("hud-voltage-a");
   const hudVoltageB = document.getElementById("hud-voltage-b");
   const hudRings = document.getElementById("hud-rings");
+  const btnMute = document.getElementById("btn-mute");
 
+  const audio = window.AmberAudio.createAudioEngine();
   const initialCampaign = window.AmberLevels.createCampaignState();
   const initialLevel = window.AmberLevels.getLevelConfig(initialCampaign.currentLevel);
   const initialGearSystem = window.AmberPhysics.createGearSystem(initialLevel.gears);
@@ -130,6 +132,11 @@
     if (hudRings && state.ringSystem) {
       const locked = state.ringSystem.rings.filter((r) => r.isLocked).length;
       hudRings.textContent = `${locked} / ${state.ringSystem.rings.length}`;
+    }
+    if (btnMute) {
+      const muted = audio.isMuted();
+      btnMute.textContent = muted ? "MUTED" : "SOUND: ON";
+      btnMute.setAttribute("aria-pressed", String(muted));
     }
   }
 
@@ -256,6 +263,7 @@
   }
 
   function handlePrimaryAction() {
+    audio.unlock();
     if (state.mode === STATES.MENU || state.mode === STATES.PAUSED) {
       transitionTo(STATES.PLAYING);
     } else if (state.mode === STATES.WON) {
@@ -347,17 +355,27 @@
       dt
     );
     window.AmberPhysics.updateGearSystem(state.gearSystem, state.motorA, state.motorB, dt);
+    const prevRingStates = state.ringSystem.rings.map((r) => ({ aligned: r.isAligned, locked: r.isLocked }));
     window.AmberPhysics.updateRingSystem(
       state.ringSystem,
       window.AmberPhysics.getGearSystemSnapshot(state.gearSystem),
       dt
     );
+    state.ringSystem.rings.forEach((r, idx) => {
+      const prev = prevRingStates[idx];
+      if (!prev) return;
+      if (!prev.locked && r.isLocked) audio.playRingLocked();
+      else if (!prev.aligned && r.isAligned && !r.isLocked) audio.playRingAligned();
+    });
     if (state.ringSystem.rings.length > 0 && state.ringSystem.rings.every((r) => r.isLocked)) {
+      audio.playVictory(state.levelIndex === window.AmberLevels.LEVELS.length - 1);
       window.AmberLevels.completeCampaignLevel(state.campaign, state.levelIndex);
       transitionTo(STATES.WON);
       return;
     }
 
+    const prevWarnA = state.monitorA.status === "OVERLOAD_WARNING" || state.monitorA.status === "STALL_WARNING";
+    const prevWarnB = state.monitorB.status === "OVERLOAD_WARNING" || state.monitorB.status === "STALL_WARNING";
     let loadA = 0;
     let loadB = 0;
     for (const g of state.gearSystem.gears) {
@@ -366,11 +384,20 @@
     }
     window.AmberPhysics.updateMotorMonitor(state.monitorA, state.motorA, loadA, dt);
     window.AmberPhysics.updateMotorMonitor(state.monitorB, state.motorB, loadB, dt);
+    const nowWarnA = state.monitorA.status === "OVERLOAD_WARNING" || state.monitorA.status === "STALL_WARNING";
+    const nowWarnB = state.monitorB.status === "OVERLOAD_WARNING" || state.monitorB.status === "STALL_WARNING";
+    if ((!prevWarnA && nowWarnA) || (!prevWarnB && nowWarnB)) {
+      audio.playOverloadWarning();
+    }
     if (state.monitorA.failed || state.monitorB.failed) {
+      audio.playMotorFail();
       transitionTo(STATES.LOST);
       return;
     }
     window.AmberPhysics.updateResinDripSpawner(state.dripSpawner, dt);
+    if (state.dripSpawner.impacted.length > 0) {
+      audio.playDripImpact(state.dripSpawner.impacted[0].target);
+    }
     window.AmberPhysics.updateHardenedTrack(
       state.hardenedTrack,
       state.dripSpawner.impacted,
@@ -614,6 +641,13 @@
 
   if (btnPrimary) btnPrimary.addEventListener("click", handlePrimaryAction);
   if (btnSecondary) btnSecondary.addEventListener("click", handleSecondaryAction);
+  if (btnMute) {
+    btnMute.addEventListener("click", () => {
+      audio.unlock();
+      audio.setMuted(!audio.isMuted());
+      syncHud();
+    });
+  }
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("resize", resizeCanvas);
 
@@ -626,7 +660,10 @@
     canInteract: () => state.mode === STATES.PLAYING,
     constrainWiperPosition: (curT, nextT) =>
       window.AmberPhysics.resolveWiperMovementWithHardening(curT, nextT, state.hardenedTrack),
-    onWiperChange: () => syncHud(),
+    onWiperChange: () => {
+      audio.playWiperTick(state.potentiometer.wiperPosition);
+      syncHud();
+    },
   });
 
   window.AmberGame = {

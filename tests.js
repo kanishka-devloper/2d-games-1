@@ -951,6 +951,14 @@
   const noAudio = createAudioEngine({ AudioContextClass: null, storage: mockAudioStorage });
   assert(!noAudio.isSupported() && !noAudio.playRingLocked(), "Missing Web Audio API handled safely");
 
+  // Phase 19 Milestone 2 Audit: Wiper tick rate-limiting & preference restoration
+  assert(audio.playWiperTick(0.3), "First wiper tick plays");
+  assert(!audio.playWiperTick(0.4), "Immediate second wiper tick is rate-limited");
+  audio.setMuted(true);
+  audio.setVolume(0.42);
+  const restoredAudio = createAudioEngine({ AudioContextClass: MockAudioContext, storage: mockAudioStorage });
+  assert(restoredAudio.isMuted() === true && approx(restoredAudio.getVolume(), 0.42), "Saved mute/volume preferences restored");
+
   print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings, Levels, Monitors, Spawner, Hardening, Campaign, Audio): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);
