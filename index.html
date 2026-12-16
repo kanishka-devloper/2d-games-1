@@ -8,7 +8,43 @@
 </head>
 <body>
   <main class="game-shell">
-    <canvas id="game-canvas" aria-label="Amber Potentiometer game canvas"></canvas>
+    <section class="game-frame" aria-label="Amber Potentiometer Game">
+      <header class="hud-top">
+        <div class="hud-brand">
+          <span class="hud-title">AMBER POTENTIOMETER</span>
+          <span class="hud-level" id="hud-level">CAVERN 01</span>
+        </div>
+        <div class="hud-metrics">
+          <div class="metric-pill">
+            <span class="metric-label">MOTOR A</span>
+            <span class="metric-value" id="hud-voltage-a">--.- V</span>
+          </div>
+          <div class="metric-pill">
+            <span class="metric-label">MOTOR B</span>
+            <span class="metric-value" id="hud-voltage-b">--.- V</span>
+          </div>
+          <div class="metric-pill">
+            <span class="metric-label">RINGS</span>
+            <span class="metric-value" id="hud-rings">0 / 2</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="canvas-stage">
+        <canvas id="game-canvas" aria-label="Amber Potentiometer game canvas"></canvas>
+      </div>
+
+      <footer class="hud-bottom">
+        <div class="controls-hint">
+          <span>DRAG WIPER TO DIVIDE VOLTAGE</span>
+          <span class="sep">•</span>
+          <span>R: RESTART</span>
+          <span class="sep">•</span>
+          <span>SPACE: PAUSE</span>
+        </div>
+        <div class="status-pill" id="hud-status">STANDBY</div>
+      </footer>
+    </section>
   </main>
   <script src="game.js"></script>
 </body>
