@@ -322,6 +322,135 @@
     );
   }
 
+  function normalizeAngleDeg(deg) {
+    if (typeof deg !== "number" || !Number.isFinite(deg)) return 0;
+    return ((deg % 360) + 360) % 360;
+  }
+
+  function shortestAngularDistanceDeg(a, b) {
+    const na = normalizeAngleDeg(a);
+    const nb = normalizeAngleDeg(b);
+    return Math.abs(((na - nb + 540) % 360) - 180);
+  }
+
+  function createRing(config = {}) {
+    return {
+      id: String(config.id || "ring"),
+      gearId: String(config.gearId || ""),
+      angle: normalizeAngleDeg(config.initialAngle || 0),
+      angularVelocity: 0,
+      targetAngle: normalizeAngleDeg(config.targetAngle || 0),
+      toleranceDeg: config.toleranceDeg,
+      holdSeconds: config.holdSeconds,
+      holdProgress: 0,
+      isAligned: false,
+      isLocked: false,
+    };
+  }
+
+  function validateRingConfiguration(ringConfigs, gearSystem) {
+    if (!Array.isArray(ringConfigs)) {
+      return { valid: false, reason: "Ring configuration must be an array." };
+    }
+    if (!gearSystem || !gearSystem.valid || !gearSystem.byId) {
+      return { valid: false, reason: "Valid gearSystem is required for ring validation." };
+    }
+    const ids = new Set();
+    for (const cfg of ringConfigs) {
+      if (!cfg || typeof cfg.id !== "string" || cfg.id.trim() === "") {
+        return { valid: false, reason: "Each ring must have a non-empty string id." };
+      }
+      if (ids.has(cfg.id)) {
+        return { valid: false, reason: `Duplicate ring id: ${cfg.id}` };
+      }
+      ids.add(cfg.id);
+
+      if (typeof cfg.gearId !== "string" || !gearSystem.byId[cfg.gearId]) {
+        return { valid: false, reason: `Missing gearId '${cfg.gearId}' for ring ${cfg.id}` };
+      }
+      if (typeof cfg.targetAngle !== "number" || !Number.isFinite(cfg.targetAngle)) {
+        return { valid: false, reason: `Invalid targetAngle for ring ${cfg.id}` };
+      }
+      if (typeof cfg.toleranceDeg !== "number" || !Number.isFinite(cfg.toleranceDeg) || cfg.toleranceDeg <= 0) {
+        return { valid: false, reason: `Invalid toleranceDeg for ring ${cfg.id}` };
+      }
+      if (typeof cfg.holdSeconds !== "number" || !Number.isFinite(cfg.holdSeconds) || cfg.holdSeconds <= 0) {
+        return { valid: false, reason: `Invalid holdSeconds for ring ${cfg.id}` };
+      }
+    }
+    return { valid: true, reason: null };
+  }
+
+  function createRingSystem(ringConfigs = [], gearSystem) {
+    const validation = validateRingConfiguration(ringConfigs, gearSystem);
+    if (!validation.valid) {
+      return { valid: false, reason: validation.reason, rings: [], byId: {} };
+    }
+    const rings = ringConfigs.map(createRing);
+    const byId = {};
+    for (const r of rings) byId[r.id] = r;
+    return { valid: true, reason: null, rings, byId };
+  }
+
+  function updateRingSystem(ringSystem, gearSnapshot, dt) {
+    if (!ringSystem || !ringSystem.valid || typeof dt !== "number" || !Number.isFinite(dt) || dt <= 0) {
+      return ringSystem;
+    }
+    const safeDt = Math.min(dt, 0.1);
+    const gearById = {};
+    if (Array.isArray(gearSnapshot)) {
+      for (const g of gearSnapshot) gearById[g.id] = g;
+    }
+
+    for (const ring of ringSystem.rings) {
+      if (ring.isLocked) {
+        ring.angularVelocity = 0;
+        ring.isAligned = true;
+        ring.holdProgress = ring.holdSeconds;
+        continue;
+      }
+
+      const gear = gearById[ring.gearId];
+      const omega = gear && Number.isFinite(gear.angularVelocity) ? gear.angularVelocity : 0;
+      ring.angularVelocity = omega;
+      ring.angle = normalizeAngleDeg(ring.angle + (omega * 180 / Math.PI) * safeDt);
+
+      const dist = shortestAngularDistanceDeg(ring.angle, ring.targetAngle);
+      if (dist <= ring.toleranceDeg) {
+        ring.isAligned = true;
+        ring.holdProgress = Math.min(ring.holdSeconds, ring.holdProgress + safeDt);
+        if (ring.holdProgress >= ring.holdSeconds) {
+          ring.isLocked = true;
+          ring.angularVelocity = 0;
+        }
+      } else {
+        ring.isAligned = false;
+        ring.holdProgress = 0;
+      }
+    }
+    return ringSystem;
+  }
+
+  function getRingSystemSnapshot(ringSystem) {
+    if (!ringSystem || !ringSystem.valid) return Object.freeze([]);
+    return Object.freeze(
+      ringSystem.rings.map((r) =>
+        Object.freeze({
+          id: r.id,
+          gearId: r.gearId,
+          angle: r.angle,
+          angularVelocity: r.angularVelocity,
+          targetAngle: r.targetAngle,
+          toleranceDeg: r.toleranceDeg,
+          holdSeconds: r.holdSeconds,
+          holdProgress: r.holdProgress,
+          isAligned: r.isAligned,
+          isLocked: r.isLocked,
+        })
+      )
+    );
+  }
+
   const api = {
     DEFAULT_TOTAL_VOLTAGE,
     DEFAULT_TOTAL_RESISTANCE,
@@ -340,6 +469,13 @@
     createGearSystem,
     updateGearSystem,
     getGearSystemSnapshot,
+    normalizeAngleDeg,
+    shortestAngularDistanceDeg,
+    createRing,
+    validateRingConfiguration,
+    createRingSystem,
+    updateRingSystem,
+    getRingSystemSnapshot,
   };
 
   if (typeof module !== "undefined" && module.exports) {

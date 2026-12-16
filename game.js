@@ -45,6 +45,13 @@
     { id: "gB", driveSource: "B", ratio: 1.0, externalMesh: true },
   ];
 
+  const DEFAULT_RING_FIXTURE = [
+    { id: "rA", gearId: "gA", targetAngle: 90, toleranceDeg: 5, holdSeconds: 0.6 },
+    { id: "rB", gearId: "gB", targetAngle: 270, toleranceDeg: 5, holdSeconds: 0.6 },
+  ];
+
+  const initialGearSystem = window.AmberPhysics.createGearSystem(DEFAULT_GEAR_FIXTURE);
+
   const state = {
     mode: STATES.MENU,
     dpr: 1,
@@ -55,7 +62,8 @@
     potentiometer: window.AmberPhysics.createPotentiometer(),
     motorA: window.AmberPhysics.createMotor(),
     motorB: window.AmberPhysics.createMotor(),
-    gearSystem: window.AmberPhysics.createGearSystem(DEFAULT_GEAR_FIXTURE),
+    gearSystem: initialGearSystem,
+    ringSystem: window.AmberPhysics.createRingSystem(DEFAULT_RING_FIXTURE, initialGearSystem),
     track: window.AmberInput.DEFAULT_TRACK,
   };
 
@@ -81,6 +89,7 @@
     state.motorA = window.AmberPhysics.createMotor();
     state.motorB = window.AmberPhysics.createMotor();
     state.gearSystem = window.AmberPhysics.createGearSystem(DEFAULT_GEAR_FIXTURE);
+    state.ringSystem = window.AmberPhysics.createRingSystem(DEFAULT_RING_FIXTURE, state.gearSystem);
   }
 
   function syncHud() {
@@ -239,6 +248,11 @@
     window.AmberPhysics.updateMotor(state.motorA, state.potentiometer.voltageA, dt);
     window.AmberPhysics.updateMotor(state.motorB, state.potentiometer.voltageB, dt);
     window.AmberPhysics.updateGearSystem(state.gearSystem, state.motorA, state.motorB, dt);
+    window.AmberPhysics.updateRingSystem(
+      state.ringSystem,
+      window.AmberPhysics.getGearSystemSnapshot(state.gearSystem),
+      dt
+    );
     for (const p of state.particles) {
       p.y += p.vy * dt;
       p.x += (p.vx + Math.sin(state.elapsed * 0.8 + p.phase) * 3) * dt;
@@ -479,6 +493,7 @@
       motorB: window.AmberPhysics.getMotorSnapshot(state.motorB),
     }),
     getGears: () => window.AmberPhysics.getGearSystemSnapshot(state.gearSystem),
+    getRings: () => window.AmberPhysics.getRingSystemSnapshot(state.ringSystem),
   };
 
   resizeCanvas();

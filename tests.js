@@ -394,7 +394,54 @@
   ]);
   assert(freshDual.byId.a1.angularVelocity === 0 && freshDual.byId.a1.angle === 0, "Reset gear system starts with zero velocity and angle");
 
-  print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears): ${passed} passed, ${failed} failed`);
+  // --- Phase 10: Ring Alignment Physics & Stabilization Tests ---
+  const {
+    normalizeAngleDeg,
+    shortestAngularDistanceDeg,
+    validateRingConfiguration,
+    createRingSystem,
+    updateRingSystem,
+    getRingSystemSnapshot,
+  } = typeof AmberPhysics !== "undefined" ? AmberPhysics : require("./physics.js");
+
+  assert(normalizeAngleDeg(-30) === 330 && normalizeAngleDeg(390) === 30, "Angle normalization to [0, 360)");
+  assert(shortestAngularDistanceDeg(358, 2) === 4, "Wraparound angular distance across 0/360");
+
+  const ringGearSys = createGearSystem([{ id: "g1", driveSource: "A", ratio: 1.0 }]);
+  assert(!validateRingConfiguration([{ id: "r1", gearId: "missing", targetAngle: 0, toleranceDeg: 5, holdSeconds: 0.5 }], ringGearSys).valid, "Rejects missing gearId");
+  assert(!validateRingConfiguration([{ id: "r1", gearId: "g1", targetAngle: 0, toleranceDeg: 0, holdSeconds: 0.5 }], ringGearSys).valid, "Rejects zero tolerance");
+
+  const rSys = createRingSystem([
+    { id: "r1", gearId: "g1", initialAngle: 358, targetAngle: 2, toleranceDeg: 5, holdSeconds: 0.5 },
+  ], ringGearSys);
+  assert(rSys.valid && rSys.rings.length === 1, "Ring system initializes");
+
+  // Hold progress & locking
+  updateRingSystem(rSys, [{ id: "g1", angularVelocity: 0 }], 0.1);
+  assert(rSys.byId.r1.isAligned && approx(rSys.byId.r1.holdProgress, 0.1) && !rSys.byId.r1.isLocked, "Hold progresses while aligned");
+
+  // Leaving tolerance resets hold
+  rSys.byId.r1.angle = 30;
+  updateRingSystem(rSys, [{ id: "g1", angularVelocity: 0 }], 0.1);
+  assert(!rSys.byId.r1.isAligned && rSys.byId.r1.holdProgress === 0, "Hold resets when alignment is lost");
+
+  // Re-align and lock
+  rSys.byId.r1.angle = 1;
+  updateRingSystem(rSys, [{ id: "g1", angularVelocity: 0 }], 0.1);
+  updateRingSystem(rSys, [{ id: "g1", angularVelocity: 0 }], 0.1);
+  updateRingSystem(rSys, [{ id: "g1", angularVelocity: 0 }], 0.1);
+  updateRingSystem(rSys, [{ id: "g1", angularVelocity: 0 }], 0.1);
+  updateRingSystem(rSys, [{ id: "g1", angularVelocity: 0 }], 0.1);
+  assert(rSys.byId.r1.isLocked, "Ring locks after full hold duration");
+
+  // Locked ring does not drift
+  updateRingSystem(rSys, [{ id: "g1", angularVelocity: 10 }], 0.1);
+  assert(rSys.byId.r1.isLocked && approx(rSys.byId.r1.angle, 1), "Locked ring preserves angle despite gear movement");
+
+  const rSnap = getRingSystemSnapshot(rSys);
+  assert(rSnap.length === 1 && rSnap[0].isLocked, "getRingSystemSnapshot returns locked state");
+
+  print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);
   }
