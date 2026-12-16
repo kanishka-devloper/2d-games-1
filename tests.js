@@ -705,7 +705,68 @@
   setWiperPosition(pot, blockedT);
   assert(approx(pot.voltageA + pot.voltageB, 12.0), "Voltage conserved at 12V during track obstruction");
 
-  print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings, Levels, Monitors, Spawner, TrackHardening): ${passed} passed, ${failed} failed`);
+  // --- Phase 15 Milestone 2: Gear Resin Hardening Tests ---
+  const {
+    createHardenedGearState,
+    updateHardenedGears,
+    getHardenedGearSnapshot,
+  } = typeof AmberPhysics !== "undefined" ? AmberPhysics : require("./physics.js");
+
+  const hgGearSys = createGearSystem([
+    { id: "g1", driveSource: "A", ratio: 1.0, externalMesh: true },
+    { id: "g2", driveSource: "g1", ratio: 1.0, externalMesh: true },
+  ]);
+  const hgFreeSys = createGearSystem([{ id: "g1", driveSource: "A", ratio: 1.0, externalMesh: true }]);
+  const hgState = createHardenedGearState();
+
+  // Track-targeted & missing gearId drips are ignored
+  updateHardenedGears(hgState, [
+    { id: "dT", target: "track", targetGearId: "g1", drag: 8.0, hardenDuration: 1.0 },
+    { id: "dMissing", target: "gear", targetGearId: "nope", drag: 8.0, hardenDuration: 1.0 },
+  ], hgGearSys, 0.05);
+  assert(hgState.effects.length === 0, "Track drips and missing gearIds do not harden gears");
+
+  // Gear-targeted drip applies drag and reduces angularVelocity
+  updateHardenedGears(hgState, [
+    { id: "dG1", target: "gear", targetGearId: "g1", drag: 12.0, hardenDuration: 0.4 },
+  ], hgGearSys, 0.05);
+  assert(hgState.effects.length === 1 && hgGearSys.byId.g1.extraDamping === 12.0, "Gear drip applies extraDamping");
+
+  const hgMotorA = createMotor();
+  const hgMotorB = createMotor();
+  for (let i = 0; i < 20; i++) {
+    updateMotor(hgMotorA, 12.0, 1 / 60);
+    updateGearSystem(hgGearSys, hgMotorA, hgMotorB, 1 / 60);
+    updateGearSystem(hgFreeSys, hgMotorA, hgMotorB, 1 / 60);
+  }
+  assert(
+    Math.abs(hgGearSys.byId.g1.angularVelocity) < Math.abs(hgFreeSys.byId.g1.angularVelocity),
+    "Hardened gear has lower angularVelocity than unhardened gear"
+  );
+
+  // Expiry restores extraDamping to 0
+  for (let i = 0; i < 5; i++) updateHardenedGears(hgState, [], hgGearSys, 0.1);
+  assert(getHardenedGearSnapshot(hgState).length === 0 && hgGearSys.byId.g1.extraDamping === 0, "Gear hardening expires cleanly");
+
+  // Phase 15 Milestone 2 Audit: Simultaneous effects, independent expiry, invalid drag/duration fallback
+  const hgAuditSys = createGearSystem([
+    { id: "g1", driveSource: "A", ratio: 1.0, externalMesh: true },
+    { id: "g2", driveSource: "B", ratio: 1.0, externalMesh: true },
+  ]);
+  const hgAudit = createHardenedGearState();
+  updateHardenedGears(hgAudit, [
+    { id: "d1", target: "gear", targetGearId: "g1", drag: 5.0, hardenDuration: 0.2 },
+    { id: "d2", target: "gear", targetGearId: "g1", drag: 7.0, hardenDuration: 0.8 },
+    { id: "d3", target: "gear", targetGearId: "g2", drag: -3, hardenDuration: NaN },
+  ], hgAuditSys, 0.05);
+  assert(hgAuditSys.byId.g1.extraDamping === 12.0, "Two simultaneous effects on g1 combine to 12.0");
+  assert(hgAuditSys.byId.g2.extraDamping === 6.0, "Invalid drag/duration falls back safely on g2");
+
+  // Expire d1 (0.2s) while d2 (0.8s) remains
+  for (let i = 0; i < 3; i++) updateHardenedGears(hgAudit, [], hgAuditSys, 0.1);
+  assert(hgAuditSys.byId.g1.extraDamping === 7.0, "Expiring shorter effect preserves remaining effect");
+
+  print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings, Levels, Monitors, Spawner, Hardening): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);
   }

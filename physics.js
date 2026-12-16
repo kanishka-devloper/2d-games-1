@@ -290,7 +290,8 @@
         const dir = gear.externalMesh ? -1 : 1;
         const targetOmega = sourceOmega * gear.ratio * dir;
         const couplingTorque = gear.coupling * (targetOmega - gear.angularVelocity);
-        const netTorque = couplingTorque - gear.damping * gear.angularVelocity;
+        const totalDamping = gear.damping + (gear.extraDamping || 0);
+        const netTorque = couplingTorque - totalDamping * gear.angularVelocity;
         const alpha = netTorque / gear.inertia;
 
         gear.inputTorque = couplingTorque;
@@ -595,6 +596,8 @@
       spawnY: cfg.spawnY !== undefined ? cfg.spawnY : 90,
       impactY: cfg.impactY !== undefined ? cfg.impactY : 520,
       hardenDuration: cfg.hardenDuration !== undefined ? cfg.hardenDuration : 2.5,
+      targetGearId: cfg.targetGearId || null,
+      drag: cfg.drag !== undefined ? cfg.drag : 6.0,
       nextSpawnIn: (cfg.initialDelay || 0) + (cfg.phaseOffset || 0),
     }));
     return { valid: true, reason: null, schedules, drips: [], impacted: [], nextDripSeq: 1 };
@@ -624,6 +627,8 @@
             target: sched.target,
             impactY: sched.impactY,
             hardenDuration: sched.hardenDuration,
+            targetGearId: sched.targetGearId,
+            drag: sched.drag,
             status: "falling",
           });
           sched.nextSpawnIn += sched.interval;
@@ -748,6 +753,52 @@
     return Object.freeze(trackState.segments.map((s) => Object.freeze({ ...s })));
   }
 
+  function createHardenedGearState() {
+    return { effects: [], nextSeq: 1 };
+  }
+
+  function updateHardenedGears(gearHardenState, impactedDrips, gearSystem, dt) {
+    if (!gearHardenState || !gearSystem || !gearSystem.valid || typeof dt !== "number" || !Number.isFinite(dt) || dt < 0) {
+      return gearHardenState;
+    }
+    const safeDt = Math.min(dt, 0.1);
+    if (safeDt > 0) {
+      gearHardenState.effects = gearHardenState.effects
+        .map((e) => ({ ...e, remaining: e.remaining - safeDt }))
+        .filter((e) => e.remaining > 0);
+    }
+    if (Array.isArray(impactedDrips)) {
+      for (const drip of impactedDrips) {
+        if (drip && drip.target === "gear" && drip.targetGearId && gearSystem.byId[drip.targetGearId]) {
+          gearHardenState.effects.push({
+            id: `gseg#${gearHardenState.nextSeq++}`,
+            gearId: drip.targetGearId,
+            sourceDripId: drip.id,
+            drag: typeof drip.drag === "number" && Number.isFinite(drip.drag) && drip.drag > 0 ? drip.drag : 6.0,
+            remaining:
+              typeof drip.hardenDuration === "number" && Number.isFinite(drip.hardenDuration) && drip.hardenDuration > 0
+                ? drip.hardenDuration
+                : 2.5,
+          });
+        }
+      }
+    }
+    for (const gear of gearSystem.gears) {
+      gear.extraDamping = 0;
+    }
+    for (const eff of gearHardenState.effects) {
+      if (gearSystem.byId[eff.gearId]) {
+        gearSystem.byId[eff.gearId].extraDamping += eff.drag;
+      }
+    }
+    return gearHardenState;
+  }
+
+  function getHardenedGearSnapshot(gearHardenState) {
+    if (!gearHardenState || !Array.isArray(gearHardenState.effects)) return Object.freeze([]);
+    return Object.freeze(gearHardenState.effects.map((e) => Object.freeze({ ...e })));
+  }
+
   const api = {
     DEFAULT_TOTAL_VOLTAGE,
     DEFAULT_TOTAL_RESISTANCE,
@@ -785,6 +836,9 @@
     updateHardenedTrack,
     resolveWiperMovementWithHardening,
     getHardenedTrackSnapshot,
+    createHardenedGearState,
+    updateHardenedGears,
+    getHardenedGearSnapshot,
   };
 
   if (typeof module !== "undefined" && module.exports) {

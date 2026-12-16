@@ -66,6 +66,7 @@
     monitorB: window.AmberPhysics.createMotorMonitor(initialLevel),
     dripSpawner: window.AmberPhysics.createResinDripSpawner(initialLevel.hazards || []),
     hardenedTrack: window.AmberPhysics.createHardenedTrackState(),
+    hardenedGears: window.AmberPhysics.createHardenedGearState(),
     track: window.AmberInput.DEFAULT_TRACK,
   };
 
@@ -101,6 +102,7 @@
     state.monitorB = window.AmberPhysics.createMotorMonitor(cfg);
     state.dripSpawner = window.AmberPhysics.createResinDripSpawner(cfg.hazards || []);
     state.hardenedTrack = window.AmberPhysics.createHardenedTrackState();
+    state.hardenedGears = window.AmberPhysics.createHardenedGearState();
   }
 
   function syncHud() {
@@ -265,6 +267,12 @@
     state.elapsed += dt;
     window.AmberPhysics.updateMotor(state.motorA, state.potentiometer.voltageA, dt);
     window.AmberPhysics.updateMotor(state.motorB, state.potentiometer.voltageB, dt);
+    window.AmberPhysics.updateHardenedGears(
+      state.hardenedGears,
+      state.dripSpawner.impacted,
+      state.gearSystem,
+      dt
+    );
     window.AmberPhysics.updateGearSystem(state.gearSystem, state.motorA, state.motorB, dt);
     window.AmberPhysics.updateRingSystem(
       state.ringSystem,
@@ -548,6 +556,7 @@
     }),
     getDrips: () => window.AmberPhysics.getResinDripSpawnerSnapshot(state.dripSpawner),
     getHardenedTrack: () => window.AmberPhysics.getHardenedTrackSnapshot(state.hardenedTrack),
+    getHardenedGears: () => window.AmberPhysics.getHardenedGearSnapshot(state.hardenedGears),
     getLevelConfig: () => window.AmberLevels.getLevelConfig(state.levelIndex),
   };
 
