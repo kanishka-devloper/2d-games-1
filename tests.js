@@ -510,7 +510,7 @@
   const { LEVELS, getLevelConfig, validateLevelConfig } =
     typeof AmberLevels !== "undefined" ? AmberLevels : require("./levels.js");
 
-  assert(LEVELS.length === 3, "LEVELS contains exactly 3 initial levels");
+  assert(LEVELS.length === 6, "LEVELS contains all 6 campaign levels");
   for (let i = 0; i < LEVELS.length; i++) {
     const cfg = getLevelConfig(i);
     const val = validateLevelConfig(cfg, typeof AmberPhysics !== "undefined" ? AmberPhysics : require("./physics.js"));
@@ -774,7 +774,78 @@
   drawResinDrips(dripCtx, { drips: [{ id: "d1", x: 500, y: 200 }] });
   drawHardenedTrack(dripCtx, [{ id: "s1", tStart: 0.4, tEnd: 0.6, remaining: 1.5 }], DEFAULT_TRACK);
   drawHardenedGears(dripCtx, [{ id: "g1", gearId: "g1" }], gearLayout);
+  assert(getLevelConfig(-1) === null && getLevelConfig(6) === null, "Invalid level index returns null");
+  const expectedL46 = [
+    { idx: 3, name: "Fossilized Drip", va: 9.0, vb: 3.0 },
+    { idx: 4, name: "Viscous Gears", va: 7.2, vb: 4.8 },
+    { idx: 5, name: "Heart of the Cavern", va: 3.6, vb: 8.4 },
+  ];
+  for (const exp of expectedL46) {
+    const cfg = getLevelConfig(exp.idx);
+    const p = createPotentiometer({ totalVoltage: cfg.totalVoltage, wiperPosition: cfg.initialWiper });
+    assert(cfg.name === exp.name && approx(p.voltageA, exp.va) && approx(p.voltageB, exp.vb), `Level ${exp.idx + 1} name & voltage targets`);
+    const gearIds = new Set(cfg.gears.map((g) => g.id));
+    for (const h of cfg.hazards) {
+      if (h.target === "gear") assert(gearIds.has(h.targetGearId), `Hazard ${h.id} references valid gear`);
+    }
+    cfg.hazards[0].interval = 999;
+    assert(getLevelConfig(exp.idx).hazards[0].interval !== 999, `Level ${exp.idx + 1} deep-clone isolation`);
+  }
   assert(true, "Resin drip, hardened track, and hardened gear renderers execute cleanly");
+
+  // --- Phase 17 Milestone 2: Physical Difficulty & Solvability Simulation ---
+  for (let i = 0; i < LEVELS.length; i++) {
+    const cfg = getLevelConfig(i);
+    const simPot = createPotentiometer({ totalVoltage: cfg.totalVoltage, wiperPosition: cfg.initialWiper });
+    const simMA = createMotor();
+    const simMB = createMotor();
+    const simGS = createGearSystem(cfg.gears);
+    const simRS = createRingSystem(cfg.rings, simGS);
+    const simMonA = createMotorMonitor(cfg);
+    const simMonB = createMotorMonitor(cfg);
+    const simSpawner = createResinDripSpawner(cfg.hazards || []);
+    const simHG = createHardenedGearState();
+
+    const reached = new Set();
+    for (let step = 0; step < 600; step++) {
+      updateMotor(simMA, simPot.voltageA, 1 / 60);
+      updateMotor(simMB, simPot.voltageB, 1 / 60);
+      updateResinDripSpawner(simSpawner, 1 / 60);
+      updateHardenedGears(simHG, simSpawner.impacted, simGS, 1 / 60);
+      updateGearSystem(simGS, simMA, simMB, 1 / 60);
+      updateRingSystem(simRS, getGearSystemSnapshot(simGS), 1 / 60);
+
+      let lA = 0;
+      let lB = 0;
+      for (const g of simGS.gears) {
+        if (g.driveSource === "A") lA += Math.abs(g.inputTorque);
+        if (g.driveSource === "B") lB += Math.abs(g.inputTorque);
+      }
+      updateMotorMonitor(simMonA, simMA, lA, 1 / 60);
+      updateMotorMonitor(simMonB, simMB, lB, 1 / 60);
+
+      for (const r of simRS.rings) {
+        if (shortestAngularDistanceDeg(r.angle, r.targetAngle) <= r.toleranceDeg) {
+          reached.add(r.id);
+        }
+      }
+    }
+    assert(reached.size === cfg.rings.length, `Level ${i + 1} (${cfg.name}) all ${cfg.rings.length} ring targets reachable`);
+    assert(!simMonA.failed && !simMonB.failed, `Level ${i + 1} (${cfg.name}) sustains load without unavoidable overload/stall`);
+  }
+
+  // Phase 17 Milestone 2 Audit: L5/L6 overload & stall still trigger LOST when exceeded
+  const l5Mon = createMotorMonitor(getLevelConfig(4));
+  for (let s = 0; s < 25; s++) updateMotorMonitor(l5Mon, { torque: 10, angularVelocity: 5 }, 28.0, 0.1);
+  assert(l5Mon.failed && l5Mon.failureReason === "OVERLOAD", "Level 5 still triggers OVERLOAD above 26.0");
+
+  const l6Mon = createMotorMonitor(getLevelConfig(5));
+  for (let s = 0; s < 30; s++) updateMotorMonitor(l6Mon, { torque: 10, angularVelocity: 5 }, 35.0, 0.1);
+  assert(l6Mon.failed && l6Mon.failureReason === "OVERLOAD", "Level 6 still triggers OVERLOAD above 32.0");
+
+  const l6StallMon = createMotorMonitor(getLevelConfig(5));
+  for (let s = 0; s < 20; s++) updateMotorMonitor(l6StallMon, { torque: 6, angularVelocity: 0.1 }, 5.0, 0.1);
+  assert(l6StallMon.failed && l6StallMon.failureReason === "STALL", "Level 6 still triggers STALL under sustained stall");
 
   print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings, Levels, Monitors, Spawner, Hardening): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
