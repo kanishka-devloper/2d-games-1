@@ -37,6 +37,8 @@
   const btnPrimary = document.getElementById("btn-primary");
   const btnSecondary = document.getElementById("btn-secondary");
   const hudStatus = document.getElementById("hud-status");
+  const hudVoltageA = document.getElementById("hud-voltage-a");
+  const hudVoltageB = document.getElementById("hud-voltage-b");
 
   const state = {
     mode: STATES.MENU,
@@ -46,6 +48,7 @@
     rafId: null,
     particles: createParticles(28),
     potentiometer: window.AmberPhysics.createPotentiometer(),
+    track: window.AmberInput.DEFAULT_TRACK,
   };
 
   function createParticles(count) {
@@ -70,15 +73,20 @@
   }
 
   function syncHud() {
-    if (!hudStatus) return;
-    const labels = {
-      [STATES.MENU]: "MENU",
-      [STATES.PLAYING]: "ACTIVE",
-      [STATES.PAUSED]: "PAUSED",
-      [STATES.WON]: "ALIGNED",
-      [STATES.LOST]: "OVERLOAD",
-    };
-    hudStatus.textContent = labels[state.mode] || state.mode;
+    if (hudStatus) {
+      const labels = {
+        [STATES.MENU]: "MENU",
+        [STATES.PLAYING]: "ACTIVE",
+        [STATES.PAUSED]: "PAUSED",
+        [STATES.WON]: "ALIGNED",
+        [STATES.LOST]: "OVERLOAD",
+      };
+      hudStatus.textContent = labels[state.mode] || state.mode;
+    }
+    if (hudVoltageA && hudVoltageB && state.potentiometer) {
+      hudVoltageA.textContent = `${state.potentiometer.voltageA.toFixed(1)} V`;
+      hudVoltageB.textContent = `${state.potentiometer.voltageB.toFixed(1)} V`;
+    }
   }
 
   function syncOverlay() {
@@ -412,6 +420,16 @@
   if (btnSecondary) btnSecondary.addEventListener("click", handleSecondaryAction);
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("resize", resizeCanvas);
+
+  window.AmberInput.createWiperInputController({
+    canvas,
+    logicalWidth: LOGICAL_WIDTH,
+    logicalHeight: LOGICAL_HEIGHT,
+    track: state.track,
+    getPotentiometer: () => state.potentiometer,
+    canInteract: () => state.mode === STATES.PLAYING,
+    onWiperChange: () => syncHud(),
+  });
 
   window.AmberGame = {
     STATES,

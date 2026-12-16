@@ -61,7 +61,70 @@
   setWiperPosition(pot, -Infinity);
   assert(approx(pot.wiperPosition, 0.4) && validatePotentiometerInvariants(pot).valid, "Ignores -Infinity");
 
-  print(`Potentiometer Tests: ${passed} passed, ${failed} failed`);
+  // --- Phase 5: Wiper Input & Dragging Tests ---
+  const {
+    DEFAULT_TRACK,
+    getKnobPosition,
+    isPointOnWiperKnob,
+    projectPointOntoTrack,
+    createWiperInputController,
+  } = typeof AmberInput !== "undefined" ? AmberInput : require("./input.js");
+
+  assert(approx(projectPointOntoTrack(DEFAULT_TRACK.x1, DEFAULT_TRACK.y1, DEFAULT_TRACK), 0), "Project start -> 0");
+  assert(
+    approx(projectPointOntoTrack((DEFAULT_TRACK.x1 + DEFAULT_TRACK.x2) / 2, DEFAULT_TRACK.y1, DEFAULT_TRACK), 0.5),
+    "Project midpoint -> 0.5"
+  );
+  assert(approx(projectPointOntoTrack(DEFAULT_TRACK.x2, DEFAULT_TRACK.y2, DEFAULT_TRACK), 1), "Project end -> 1");
+  assert(approx(projectPointOntoTrack(DEFAULT_TRACK.x1 - 120, DEFAULT_TRACK.y1 + 40, DEFAULT_TRACK), 0), "Clamp < start");
+  assert(approx(projectPointOntoTrack(DEFAULT_TRACK.x2 + 120, DEFAULT_TRACK.y1 - 40, DEFAULT_TRACK), 1), "Clamp > end");
+
+  const knobMid = getKnobPosition(DEFAULT_TRACK, 0.5);
+  assert(isPointOnWiperKnob(knobMid.x, knobMid.y, DEFAULT_TRACK, 0.5), "Hit test inside knob");
+  assert(!isPointOnWiperKnob(knobMid.x + 100, knobMid.y + 100, DEFAULT_TRACK, 0.5), "Hit test outside knob");
+
+  // Mock canvas & pointer events
+  const listeners = {};
+  const mockCanvas = {
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }),
+    addEventListener: (type, fn) => { listeners[type] = fn; },
+    removeEventListener: () => {},
+    setPointerCapture: () => {},
+    hasPointerCapture: () => true,
+    releasePointerCapture: () => {},
+  };
+
+  let interactive = false;
+  const inputPot = createPotentiometer({ wiperPosition: 0.5 });
+  const ctrl = createWiperInputController({
+    canvas: mockCanvas,
+    logicalWidth: 1280,
+    logicalHeight: 720,
+    track: DEFAULT_TRACK,
+    getPotentiometer: () => inputPot,
+    canInteract: () => interactive,
+    physicsApi: typeof AmberPhysics !== "undefined" ? AmberPhysics : require("./physics.js"),
+  });
+
+  // Blocked in MENU/PAUSED
+  listeners.pointerdown({ pointerId: 1, clientX: knobMid.x, clientY: knobMid.y, preventDefault: () => {} });
+  assert(!ctrl.isDragging(), "Dragging blocked when not PLAYING");
+
+  // Allowed in PLAYING
+  interactive = true;
+  listeners.pointerdown({ pointerId: 1, clientX: knobMid.x, clientY: knobMid.y, preventDefault: () => {} });
+  assert(ctrl.isDragging(), "Dragging starts on knob hit when PLAYING");
+
+  listeners.pointermove({ pointerId: 1, clientX: DEFAULT_TRACK.x1, clientY: DEFAULT_TRACK.y1 });
+  assert(approx(inputPot.wiperPosition, 0) && approx(inputPot.voltageA, 12.0), "Drag to start -> t=0, V_A=12V");
+
+  listeners.pointermove({ pointerId: 1, clientX: DEFAULT_TRACK.x2, clientY: DEFAULT_TRACK.y2 });
+  assert(approx(inputPot.wiperPosition, 1) && approx(inputPot.voltageB, 12.0), "Drag to end -> t=1, V_B=12V");
+
+  listeners.pointerup({ pointerId: 1 });
+  assert(!ctrl.isDragging(), "Pointerup stops dragging");
+
+  print(`Potentiometer & Input Tests: ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);
   }
