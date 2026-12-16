@@ -206,8 +206,14 @@
       }
       ids.add(cfg.id);
 
-      if (typeof cfg.ratio !== "number" || !Number.isFinite(cfg.ratio) || cfg.ratio === 0) {
+      if (typeof cfg.ratio !== "number" || !Number.isFinite(cfg.ratio) || cfg.ratio <= 0) {
         return { valid: false, reason: `Invalid ratio for gear ${cfg.id}` };
+      }
+      if (cfg.inertia !== undefined && (typeof cfg.inertia !== "number" || !Number.isFinite(cfg.inertia) || cfg.inertia <= 0)) {
+        return { valid: false, reason: `Invalid inertia for gear ${cfg.id}` };
+      }
+      if (cfg.damping !== undefined && (typeof cfg.damping !== "number" || !Number.isFinite(cfg.damping) || cfg.damping < 0)) {
+        return { valid: false, reason: `Invalid damping for gear ${cfg.id}` };
       }
     }
 

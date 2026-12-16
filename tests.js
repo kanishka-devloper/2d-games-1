@@ -368,6 +368,32 @@
   const wLightAfter = Math.abs(dynSys.byId.light.angularVelocity);
   assert(wLightAfter < wLight1 && wLightAfter > 0, "Gear decelerates gradually when source stops");
 
+  // --- Phase 9 Milestone 2: Gear Network Robustness & Regression ---
+  assert(!validateGearConfiguration([{ id: "g1", driveSource: "A", ratio: -1 }]).valid, "Rejects negative ratio");
+  assert(!validateGearConfiguration([{ id: "g1", driveSource: "A", ratio: 1, inertia: 0 }]).valid, "Rejects zero inertia");
+  assert(!validateGearConfiguration([{ id: "g1", driveSource: "A", ratio: 1, damping: -0.5 }]).valid, "Rejects negative damping");
+
+  // Two independent gear trains operating simultaneously
+  const dualSys = createGearSystem([
+    { id: "a1", driveSource: "A", ratio: 1.0, externalMesh: true },
+    { id: "b1", driveSource: "B", ratio: 1.0, externalMesh: true },
+  ]);
+  const mA_dual = createMotor();
+  const mB_dual = createMotor();
+  for (let i = 0; i < 30; i++) {
+    updateMotor(mA_dual, 12.0, 1 / 60);
+    updateMotor(mB_dual, 6.0, 1 / 60);
+    updateGearSystem(dualSys, mA_dual, mB_dual, 1 / 60);
+  }
+  assert(Math.abs(dualSys.byId.a1.angularVelocity) > Math.abs(dualSys.byId.b1.angularVelocity), "Independent A/B gear trains scale with their own motors");
+
+  // Reset isolation
+  const freshDual = createGearSystem([
+    { id: "a1", driveSource: "A", ratio: 1.0, externalMesh: true },
+    { id: "b1", driveSource: "B", ratio: 1.0, externalMesh: true },
+  ]);
+  assert(freshDual.byId.a1.angularVelocity === 0 && freshDual.byId.a1.angle === 0, "Reset gear system starts with zero velocity and angle");
+
   print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);
