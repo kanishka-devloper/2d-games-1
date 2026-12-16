@@ -220,10 +220,131 @@
     return { valid: true, reason: null };
   }
 
+  const CAMPAIGN_SAVE_KEY = "amber_potentiometer_save_v1";
+  const CAMPAIGN_SAVE_VERSION = 1;
+
+  function getDefaultStorage() {
+    try {
+      if (typeof window !== "undefined" && window.localStorage) {
+        return window.localStorage;
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
+  }
+
+  function createFreshCampaignState(totalLevels = LEVELS.length) {
+    return {
+      totalLevels,
+      currentLevel: 0,
+      highestUnlocked: 0,
+      completedLevels: [],
+      campaignComplete: false,
+    };
+  }
+
+  function loadCampaignState(totalLevels = LEVELS.length, storage = getDefaultStorage()) {
+    const fresh = createFreshCampaignState(totalLevels);
+    if (!storage || typeof storage.getItem !== "function") return fresh;
+    try {
+      const raw = storage.getItem(CAMPAIGN_SAVE_KEY);
+      if (!raw) return fresh;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || parsed.version !== CAMPAIGN_SAVE_VERSION) {
+        return fresh;
+      }
+      const hi = parsed.highestUnlocked;
+      const cur = parsed.currentLevel;
+      if (!Number.isInteger(hi) || hi < 0 || hi >= totalLevels) return fresh;
+      if (!Number.isInteger(cur) || cur < 0 || cur > hi) return fresh;
+      const completed = Array.isArray(parsed.completedLevels)
+        ? [...new Set(parsed.completedLevels.filter((n) => Number.isInteger(n) && n >= 0 && n < totalLevels))]
+        : [];
+      return {
+        totalLevels,
+        currentLevel: cur,
+        highestUnlocked: hi,
+        completedLevels: completed,
+        campaignComplete: Boolean(parsed.campaignComplete) && completed.includes(totalLevels - 1),
+      };
+    } catch (_) {
+      return fresh;
+    }
+  }
+
+  function saveCampaignState(campaign, storage = getDefaultStorage()) {
+    if (!storage || typeof storage.setItem !== "function" || !campaign) return false;
+    try {
+      storage.setItem(
+        CAMPAIGN_SAVE_KEY,
+        JSON.stringify({
+          version: CAMPAIGN_SAVE_VERSION,
+          currentLevel: campaign.currentLevel,
+          highestUnlocked: campaign.highestUnlocked,
+          completedLevels: campaign.completedLevels,
+          campaignComplete: campaign.campaignComplete,
+        })
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function createCampaignState(totalLevels = LEVELS.length, storage = getDefaultStorage()) {
+    return loadCampaignState(totalLevels, storage);
+  }
+
+  function selectCampaignLevel(campaign, index) {
+    if (!campaign || !Number.isInteger(index) || index < 0 || index > campaign.highestUnlocked) {
+      return false;
+    }
+    campaign.currentLevel = index;
+    return true;
+  }
+
+  function completeCampaignLevel(campaign, index = campaign.currentLevel, storage = getDefaultStorage()) {
+    if (!campaign || !Number.isInteger(index) || index < 0 || index > campaign.highestUnlocked) {
+      return false;
+    }
+    if (!campaign.completedLevels.includes(index)) {
+      campaign.completedLevels.push(index);
+    }
+    if (index + 1 < campaign.totalLevels && index + 1 > campaign.highestUnlocked) {
+      campaign.highestUnlocked = index + 1;
+    }
+    if (index === campaign.totalLevels - 1) {
+      campaign.campaignComplete = true;
+    }
+    saveCampaignState(campaign, storage);
+    return true;
+  }
+
+  function resetCampaignState(campaign, storage = getDefaultStorage()) {
+    const fresh = createFreshCampaignState(campaign ? campaign.totalLevels : LEVELS.length);
+    if (campaign) {
+      campaign.currentLevel = fresh.currentLevel;
+      campaign.highestUnlocked = fresh.highestUnlocked;
+      campaign.completedLevels = fresh.completedLevels;
+      campaign.campaignComplete = fresh.campaignComplete;
+    }
+    saveCampaignState(fresh, storage);
+    return fresh;
+  }
+
   const api = {
     LEVELS,
     getLevelConfig,
     validateLevelConfig,
+    CAMPAIGN_SAVE_KEY,
+    CAMPAIGN_SAVE_VERSION,
+    createCampaignState,
+    loadCampaignState,
+    saveCampaignState,
+    selectCampaignLevel,
+    completeCampaignLevel,
+    resetCampaignState,
   };
 
   if (typeof module !== "undefined" && module.exports) {

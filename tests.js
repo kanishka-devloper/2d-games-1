@@ -847,7 +847,111 @@
   for (let s = 0; s < 20; s++) updateMotorMonitor(l6StallMon, { torque: 6, angularVelocity: 0.1 }, 5.0, 0.1);
   assert(l6StallMon.failed && l6StallMon.failureReason === "STALL", "Level 6 still triggers STALL under sustained stall");
 
-  print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings, Levels, Monitors, Spawner, Hardening): ${passed} passed, ${failed} failed`);
+  // --- Phase 18 Milestone 1: Campaign Progression Core Tests ---
+  const {
+    CAMPAIGN_SAVE_KEY,
+    createCampaignState,
+    selectCampaignLevel,
+    completeCampaignLevel,
+    resetCampaignState,
+  } = typeof AmberLevels !== "undefined" ? AmberLevels : require("./levels.js");
+
+  const memStore = {};
+  const mockStorage = {
+    getItem: (k) => (k in memStore ? memStore[k] : null),
+    setItem: (k, v) => { memStore[k] = String(v); },
+  };
+
+  const camp = createCampaignState(6, mockStorage);
+  assert(camp.highestUnlocked === 0 && camp.currentLevel === 0 && !camp.campaignComplete, "Fresh campaign starts at Level 1");
+  assert(!selectCampaignLevel(camp, 1), "Cannot skip to locked Level 2");
+
+  // Sequential unlock 1 -> 6
+  for (let i = 0; i < 6; i++) {
+    assert(selectCampaignLevel(camp, i), `Can select unlocked Level ${i + 1}`);
+    assert(completeCampaignLevel(camp, i, mockStorage), `Complete Level ${i + 1}`);
+  }
+  assert(camp.highestUnlocked === 5 && camp.campaignComplete, "Completing Level 6 marks campaign complete");
+  assert(selectCampaignLevel(camp, 0), "Previously unlocked Level 1 remains replayable");
+
+  // Save/load round trip
+  const loadedCamp = createCampaignState(6, mockStorage);
+  assert(loadedCamp.highestUnlocked === 5 && loadedCamp.campaignComplete, "Save/load round trip preserves progress");
+
+  // Corrupted & unsupported version fallback
+  memStore[CAMPAIGN_SAVE_KEY] = "{bad json";
+  assert(createCampaignState(6, mockStorage).highestUnlocked === 0, "Corrupted JSON falls back to fresh campaign");
+  memStore[CAMPAIGN_SAVE_KEY] = JSON.stringify({ version: 99, highestUnlocked: 5, currentLevel: 0 });
+  assert(createCampaignState(6, mockStorage).highestUnlocked === 0, "Unsupported save version falls back to fresh campaign");
+
+  // Reset
+  resetCampaignState(camp, mockStorage);
+  assert(camp.highestUnlocked === 0 && !camp.campaignComplete, "resetCampaignState clears progress");
+
+  // Phase 18 Audit: Replaying earlier level preserves later unlocks; storage errors do not crash
+  completeCampaignLevel(camp, 0, mockStorage);
+  completeCampaignLevel(camp, 1, mockStorage);
+  assert(camp.highestUnlocked === 2, "Unlocked up to Level 3");
+  completeCampaignLevel(camp, 0, mockStorage);
+  assert(camp.highestUnlocked === 2, "Replaying Level 1 does not erase Level 3 unlock");
+
+  const throwingStorage = {
+    getItem: () => { throw new Error("read denied"); },
+    setItem: () => { throw new Error("write denied"); },
+  };
+  const safeCamp = createCampaignState(6, throwingStorage);
+  assert(safeCamp.highestUnlocked === 0 && completeCampaignLevel(safeCamp, 0, throwingStorage), "Storage errors handled safely");
+
+  // --- Phase 19 Milestone 1: Procedural Audio Engine Tests ---
+  const { createAudioEngine, AUDIO_PREF_KEY } =
+    typeof AmberAudio !== "undefined" ? AmberAudio : require("./audio.js");
+
+  let ctxCount = 0;
+  let oscCount = 0;
+  function MockAudioContext() {
+    ctxCount++;
+    this.currentTime = 0;
+    this.state = "running";
+    this.destination = {};
+    this.createGain = () => ({
+      gain: { value: 1, setValueAtTime: noop, linearRampToValueAtTime: noop, exponentialRampToValueAtTime: noop },
+      connect: noop,
+    });
+    this.createOscillator = () => {
+      oscCount++;
+      return {
+        type: "sine",
+        frequency: { setValueAtTime: noop, exponentialRampToValueAtTime: noop },
+        connect: noop,
+        start: noop,
+        stop: noop,
+      };
+    };
+  }
+
+  const audioStore = {};
+  const mockAudioStorage = {
+    getItem: (k) => (k in audioStore ? audioStore[k] : null),
+    setItem: (k, v) => { audioStore[k] = String(v); },
+  };
+
+  const audio = createAudioEngine({ AudioContextClass: MockAudioContext, storage: mockAudioStorage });
+  assert(audio.isSupported() && !audio.hasContext(), "AudioContext not created until user interaction");
+  assert(audio.playRingLocked() && ctxCount === 1 && oscCount === 1, "Plays procedural sound and creates single AudioContext");
+  audio.unlock();
+  assert(ctxCount === 1, "Reuses existing AudioContext");
+
+  audio.setMuted(true);
+  assert(!audio.playVictory(true) && oscCount === 1, "Muted mode suppresses sound playback");
+  audio.setMuted(false);
+  audio.setVolume(2.5);
+  assert(audio.getVolume() === 1, "Volume clamps to 1.0");
+
+  // Missing Web Audio API fallback
+  const noAudio = createAudioEngine({ AudioContextClass: null, storage: mockAudioStorage });
+  assert(!noAudio.isSupported() && !noAudio.playRingLocked(), "Missing Web Audio API handled safely");
+
+  print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings, Levels, Monitors, Spawner, Hardening, Campaign, Audio): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);
   }

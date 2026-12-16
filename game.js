@@ -34,6 +34,7 @@
   const overlayKicker = document.getElementById("overlay-kicker");
   const overlayTitle = document.getElementById("overlay-title");
   const overlayDesc = document.getElementById("overlay-desc");
+  const levelSelectGrid = document.getElementById("level-select-grid");
   const btnPrimary = document.getElementById("btn-primary");
   const btnSecondary = document.getElementById("btn-secondary");
   const hudStatus = document.getElementById("hud-status");
@@ -42,12 +43,15 @@
   const hudVoltageB = document.getElementById("hud-voltage-b");
   const hudRings = document.getElementById("hud-rings");
 
-  const initialLevel = window.AmberLevels.getLevelConfig(0);
+  const initialCampaign = window.AmberLevels.createCampaignState();
+  const initialLevel = window.AmberLevels.getLevelConfig(initialCampaign.currentLevel);
   const initialGearSystem = window.AmberPhysics.createGearSystem(initialLevel.gears);
 
   const state = {
     mode: STATES.MENU,
-    levelIndex: 0,
+    campaign: initialCampaign,
+    levelIndex: initialCampaign.currentLevel,
+    confirmResetPending: false,
     levelConfig: initialLevel,
     dpr: 1,
     elapsed: 0,
@@ -129,6 +133,43 @@
     }
   }
 
+  function renderLevelSelectGrid() {
+    if (!levelSelectGrid) return;
+    levelSelectGrid.innerHTML = "";
+    const levels = window.AmberLevels.LEVELS;
+    for (let i = 0; i < levels.length; i++) {
+      const lvl = levels[i];
+      const unlocked = i <= state.campaign.highestUnlocked;
+      const completed = state.campaign.completedLevels.includes(i);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "level-btn";
+      if (i === state.levelIndex) btn.classList.add("is-selected");
+      if (completed) btn.classList.add("is-completed");
+      btn.disabled = !unlocked;
+
+      const title = document.createElement("span");
+      title.className = "level-btn-title";
+      title.textContent = `0${lvl.id} • ${lvl.name}`;
+
+      const meta = document.createElement("span");
+      meta.className = "level-btn-meta";
+      meta.textContent = !unlocked ? "LOCKED" : completed ? "CLEARED" : "OPEN";
+
+      btn.appendChild(title);
+      btn.appendChild(meta);
+      if (unlocked) {
+        btn.addEventListener("click", () => {
+          if (window.AmberLevels.selectCampaignLevel(state.campaign, i)) {
+            state.levelIndex = i;
+            transitionTo(STATES.PLAYING);
+          }
+        });
+      }
+      levelSelectGrid.appendChild(btn);
+    }
+  }
+
   function syncOverlay() {
     if (!overlay || !overlayKicker || !overlayTitle || !overlayDesc || !btnPrimary || !btnSecondary) {
       return;
@@ -136,16 +177,20 @@
 
     if (state.mode === STATES.PLAYING) {
       overlay.hidden = true;
+      if (levelSelectGrid) levelSelectGrid.hidden = true;
       return;
     }
 
     overlay.hidden = false;
+    if (levelSelectGrid) levelSelectGrid.hidden = state.mode !== STATES.MENU;
 
     if (state.mode === STATES.MENU) {
-      overlayKicker.textContent = "G1195 • FOSSILIZED CAVERN";
+      state.confirmResetPending = false;
+      overlayKicker.textContent = `G1195 • ${state.campaign.completedLevels.length} / ${window.AmberLevels.LEVELS.length} CLEARED`;
       overlayTitle.textContent = "AMBER POTENTIOMETER";
       overlayDesc.textContent =
-        "Slide wiper contacts along amber-resin tracks to divide voltage between twin motors and align the coupled puzzle rings.";
+        "Select an unlocked cavern to divide voltage between twin motors and align the coupled puzzle rings.";
+      renderLevelSelectGrid();
       btnPrimary.textContent = "START";
       btnSecondary.hidden = true;
     } else if (state.mode === STATES.PAUSED) {
@@ -156,10 +201,19 @@
       btnSecondary.textContent = "MAIN MENU";
       btnSecondary.hidden = false;
     } else if (state.mode === STATES.WON) {
-      overlayKicker.textContent = "CAVERN RESONANCE LOCKED";
-      overlayTitle.textContent = "PUZZLE ALIGNED";
-      overlayDesc.textContent = "All coupled rings stabilized. Level progression will unlock in a later phase.";
-      btnPrimary.textContent = "REPLAY";
+      const isFinalLevel = state.levelIndex === window.AmberLevels.LEVELS.length - 1;
+      const lvlName = state.levelConfig ? state.levelConfig.name : `CAVERN 0${state.levelIndex + 1}`;
+      if (isFinalLevel) {
+        overlayKicker.textContent = "ALL 6 CAVERNS CLEARED";
+        overlayTitle.textContent = "CAMPAIGN COMPLETE";
+        overlayDesc.textContent = `${lvlName} stabilized. The fossilized amber mechanism is fully resonant.`;
+        btnPrimary.textContent = state.confirmResetPending ? "CONFIRM NEW CAMPAIGN?" : "NEW CAMPAIGN";
+      } else {
+        overlayKicker.textContent = "CAVERN RESONANCE LOCKED";
+        overlayTitle.textContent = `${lvlName.toUpperCase()} CLEARED`;
+        overlayDesc.textContent = "All coupled rings stabilized. Proceed to the next cavern.";
+        btnPrimary.textContent = "NEXT LEVEL";
+      }
       btnSecondary.textContent = "MAIN MENU";
       btnSecondary.hidden = false;
     } else if (state.mode === STATES.LOST) {
@@ -204,7 +258,26 @@
   function handlePrimaryAction() {
     if (state.mode === STATES.MENU || state.mode === STATES.PAUSED) {
       transitionTo(STATES.PLAYING);
-    } else if (state.mode === STATES.WON || state.mode === STATES.LOST) {
+    } else if (state.mode === STATES.WON) {
+      const isFinalLevel = state.levelIndex === window.AmberLevels.LEVELS.length - 1;
+      if (isFinalLevel) {
+        if (!state.confirmResetPending) {
+          state.confirmResetPending = true;
+          syncOverlay();
+          return;
+        }
+        window.AmberLevels.resetCampaignState(state.campaign);
+        state.levelIndex = 0;
+        state.confirmResetPending = false;
+        transitionTo(STATES.MENU);
+      } else {
+        const nextIdx = state.levelIndex + 1;
+        if (window.AmberLevels.selectCampaignLevel(state.campaign, nextIdx)) {
+          state.levelIndex = nextIdx;
+        }
+        transitionTo(STATES.PLAYING);
+      }
+    } else if (state.mode === STATES.LOST) {
       restartSession();
     }
   }
@@ -279,6 +352,11 @@
       window.AmberPhysics.getGearSystemSnapshot(state.gearSystem),
       dt
     );
+    if (state.ringSystem.rings.length > 0 && state.ringSystem.rings.every((r) => r.isLocked)) {
+      window.AmberLevels.completeCampaignLevel(state.campaign, state.levelIndex);
+      transitionTo(STATES.WON);
+      return;
+    }
 
     let loadA = 0;
     let loadB = 0;
@@ -571,6 +649,7 @@
     getHardenedTrack: () => window.AmberPhysics.getHardenedTrackSnapshot(state.hardenedTrack),
     getHardenedGears: () => window.AmberPhysics.getHardenedGearSnapshot(state.hardenedGears),
     getLevelConfig: () => window.AmberLevels.getLevelConfig(state.levelIndex),
+    getCampaign: () => ({ ...state.campaign, completedLevels: [...state.campaign.completedLevels] }),
   };
 
   resizeCanvas();

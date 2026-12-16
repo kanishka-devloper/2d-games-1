@@ -194,6 +194,58 @@ body {
   flex-wrap: wrap;
 }
 
+.level-select-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+  text-align: left;
+}
+
+.level-btn {
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(24, 15, 8, 0.9);
+  border: 1px solid rgba(224, 145, 50, 0.35);
+  color: #f3d5a5;
+  font-family: inherit;
+}
+
+.level-btn:hover:not(:disabled) {
+  background: rgba(44, 28, 14, 0.95);
+  border-color: #f0b254;
+}
+
+.level-btn.is-selected {
+  border-color: #f7c774;
+  background: rgba(62, 38, 16, 0.92);
+}
+
+.level-btn.is-completed {
+  border-color: rgba(247, 199, 116, 0.6);
+}
+
+.level-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+  border-color: rgba(224, 145, 50, 0.14);
+}
+
+.level-btn-title {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.level-btn-meta {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: rgba(243, 213, 165, 0.72);
+}
+
 .btn {
   cursor: pointer;
   font-family: inherit;
