@@ -572,6 +572,18 @@
   const monSnap = getMotorMonitorSnapshot(monStall);
   assert(monSnap.failed && monSnap.failureReason === "STALL", "getMotorMonitorSnapshot returns failure state");
 
+  // Phase 13 Audit: Independent A/B monitoring & invalid config fallback
+  const mMonA = createMotorMonitor({ overloadLimit: 10, overloadGraceSeconds: 0.2 });
+  const mMonB = createMotorMonitor({ overloadLimit: 10, overloadGraceSeconds: 0.2 });
+  for (let i = 0; i < 3; i++) {
+    updateMotorMonitor(mMonA, okMotor, 15, 0.1);
+    updateMotorMonitor(mMonB, okMotor, 4, 0.1);
+  }
+  assert(mMonA.failed && !mMonB.failed && mMonB.status === "OK", "Overloading Motor A does not fail Motor B");
+
+  const invalidMon = createMotorMonitor({ overloadLimit: -5, overloadGraceSeconds: 0, stallSpeedThreshold: -1 });
+  assert(invalidMon.overloadLimit > 0 && invalidMon.overloadGraceSeconds > 0 && invalidMon.stallSpeedThreshold >= 0, "Invalid monitor config falls back safely");
+
   print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings, Levels, Monitors): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);
