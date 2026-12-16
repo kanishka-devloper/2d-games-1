@@ -289,6 +289,24 @@
   for (let i = 0; i < 30; i++) updateMotor(mLong, 3.0, 1 / 60);
   assert(mLong.angularVelocity < vBefore, "Lowering voltage during rotation decelerates motor");
 
+  // --- Phase 8: Motor & Gauge Visuals Tests ---
+  const { drawMotor, computeGaugeAngle } =
+    typeof AmberRenderer !== "undefined" ? AmberRenderer : require("./renderer.js");
+
+  assert(approx(computeGaugeAngle(0, 240), -Math.PI * 1.25), "Gauge angle at 0 RPM");
+  assert(approx(computeGaugeAngle(240, 240), Math.PI * 0.25), "Gauge angle at max RPM");
+  assert(approx(computeGaugeAngle(999, 240), Math.PI * 0.25), "Gauge angle clamps above max RPM");
+
+  let rotateCalls = [];
+  const motorCtx = {
+    ...mockCtx,
+    translate: noop,
+    rotate: (a) => { rotateCalls.push(a); },
+  };
+  drawMotor(motorCtx, { x: 260, y: 230, label: "MOTOR A", motor: { voltage: 0, rpm: 0, angle: 0.5 } });
+  drawMotor(motorCtx, { x: 1020, y: 230, label: "MOTOR B", motor: { voltage: 12, rpm: 180, angle: 2.1 } });
+  assert(rotateCalls.length === 2 && approx(rotateCalls[0], 0.5) && approx(rotateCalls[1], 2.1), "Motors render independent angles");
+
   print(`All Tests (Potentiometer, Input, Renderer, Motors): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);

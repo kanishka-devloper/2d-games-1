@@ -145,8 +145,130 @@
     ctx.restore();
   }
 
+  function computeGaugeAngle(rpm, maxRpm = 240) {
+    const clamped = Math.max(0, Math.min(maxRpm, Number.isFinite(rpm) ? rpm : 0));
+    const ratio = maxRpm > 0 ? clamped / maxRpm : 0;
+    const startAngle = -Math.PI * 1.25;
+    const endAngle = Math.PI * 0.25;
+    return startAngle + (endAngle - startAngle) * ratio;
+  }
+
+  function drawRpmGauge(ctx, cx, cy, rpm, maxRpm = 240) {
+    const r = 26;
+    ctx.save();
+    ctx.fillStyle = "#120b06";
+    ctx.strokeStyle = "#8c5c28";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Scale arc
+    ctx.strokeStyle = "rgba(224, 145, 50, 0.35)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 5, -Math.PI * 1.25, Math.PI * 0.25);
+    ctx.stroke();
+
+    // Needle
+    const angle = computeGaugeAngle(rpm, maxRpm);
+    ctx.strokeStyle = "#f5b85c";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(angle) * (r - 6), cy + Math.sin(angle) * (r - 6));
+    ctx.stroke();
+
+    ctx.fillStyle = "#d99b43";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Numerical RPM readout
+    ctx.fillStyle = "#f3d5a5";
+    ctx.font = "600 11px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`${Math.round(rpm)} RPM`, cx, cy + r + 14);
+    ctx.restore();
+  }
+
+  function drawMotor(ctx, { x, y, label, motor, maxVoltage = 12, maxRpm = 240 }) {
+    const ratio = maxVoltage > 0 ? Math.max(0, Math.min(1, motor.voltage / maxVoltage)) : 0;
+    const radius = 50;
+
+    ctx.save();
+
+    // Mounting brackets
+    ctx.fillStyle = "#2b1c0e";
+    ctx.strokeStyle = "#7a4e1f";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x - radius - 10, y - 16, (radius + 10) * 2, 32, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Outer brass housing
+    const housingGrad = ctx.createRadialGradient(x - 10, y - 10, 8, x, y, radius);
+    housingGrad.addColorStop(0, "#4a3016");
+    housingGrad.addColorStop(0.75, "#26170b");
+    housingGrad.addColorStop(1, "#170e06");
+    ctx.fillStyle = housingGrad;
+    ctx.strokeStyle = "#b57830";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Copper windings with voltage-responsive glow
+    ctx.strokeStyle = `rgba(235, 138, 42, ${0.28 + ratio * 0.65})`;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(x, y, radius - 11, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Rotating armature
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(motor.angle || 0);
+    ctx.strokeStyle = "#d99b43";
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * (radius - 16), Math.sin(a) * (radius - 16));
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Center bearing
+    ctx.fillStyle = "#e0a24a";
+    ctx.beginPath();
+    ctx.arc(x, y, 9, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Label & voltage
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#f3d5a5";
+    ctx.font = "700 12px system-ui, -apple-system, sans-serif";
+    ctx.fillText(label, x, y - radius - 12);
+
+    ctx.fillStyle = `rgba(248, 198, 108, ${0.65 + ratio * 0.35})`;
+    ctx.font = "600 12px system-ui, -apple-system, sans-serif";
+    ctx.fillText(`${motor.voltage.toFixed(1)} V`, x, y + radius + 18);
+
+    // Compact analog RPM gauge
+    drawRpmGauge(ctx, x, y + radius + 58, motor.rpm, maxRpm);
+
+    ctx.restore();
+  }
+
   const api = {
     drawPotentiometer,
+    drawMotor,
+    computeGaugeAngle,
   };
 
   if (typeof module !== "undefined" && module.exports) {

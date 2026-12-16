@@ -408,6 +408,18 @@
     drawRockFormations();
     drawAmberVeinsAndFossils();
     drawMechanicalWorkbench();
+    window.AmberRenderer.drawMotor(ctx, {
+      x: 260,
+      y: 230,
+      label: "MOTOR A",
+      motor: state.motorA,
+    });
+    window.AmberRenderer.drawMotor(ctx, {
+      x: 1020,
+      y: 230,
+      label: "MOTOR B",
+      motor: state.motorB,
+    });
     window.AmberRenderer.drawPotentiometer(ctx, {
       track: state.track,
       potentiometer: state.potentiometer,
