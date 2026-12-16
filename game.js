@@ -45,6 +45,7 @@
     lastTimestamp: 0,
     rafId: null,
     particles: createParticles(28),
+    potentiometer: window.AmberPhysics.createPotentiometer(),
   };
 
   function createParticles(count) {
@@ -65,6 +66,7 @@
 
   function resetPlayableSession() {
     state.elapsed = 0;
+    state.potentiometer = window.AmberPhysics.createPotentiometer();
   }
 
   function syncHud() {
@@ -416,6 +418,7 @@
     getState: () => state.mode,
     transitionTo,
     restartSession,
+    getPotentiometer: () => window.AmberPhysics.getPotentiometerSnapshot(state.potentiometer),
   };
 
   resizeCanvas();
