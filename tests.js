@@ -441,6 +441,31 @@
   const rSnap = getRingSystemSnapshot(rSys);
   assert(rSnap.length === 1 && rSnap[0].isLocked, "getRingSystemSnapshot returns locked state");
 
+  // --- Phase 10 Milestone 2: Lock Integrity & Regression ---
+  assert(!validateRingConfiguration([{ id: "r1", gearId: "g1", targetAngle: NaN, toleranceDeg: 5, holdSeconds: 0.5 }], ringGearSys).valid, "Rejects NaN targetAngle");
+
+  // Shared-source ring independence & large-dt clamping
+  const sharedSys = createRingSystem([
+    { id: "r1", gearId: "g1", initialAngle: 0, targetAngle: 0, toleranceDeg: 5, holdSeconds: 0.5 },
+    { id: "r2", gearId: "g1", initialAngle: 180, targetAngle: 0, toleranceDeg: 5, holdSeconds: 0.5 },
+  ], ringGearSys);
+
+  // Large dt (5.0s) clamped to 0.1s -> cannot lock 0.5s ring in 1 call
+  updateRingSystem(sharedSys, [{ id: "g1", angularVelocity: 0 }], 5.0);
+  assert(!sharedSys.byId.r1.isLocked && approx(sharedSys.byId.r1.holdProgress, 0.1), "Large dt clamped to 0.1s prevents premature lock");
+
+  // Lock r1, then spin gear: r1 stays locked, r2 continues rotating
+  for (let i = 0; i < 4; i++) updateRingSystem(sharedSys, [{ id: "g1", angularVelocity: 0 }], 0.1);
+  assert(sharedSys.byId.r1.isLocked && !sharedSys.byId.r2.isLocked, "r1 locks independently of r2");
+  updateRingSystem(sharedSys, [{ id: "g1", angularVelocity: 2.0 }], 0.1);
+  assert(sharedSys.byId.r1.angle === 0 && sharedSys.byId.r2.angle > 180, "Locked r1 stays at 0 while r2 rotates");
+
+  // Reset isolation
+  const resetShared = createRingSystem([
+    { id: "r1", gearId: "g1", initialAngle: 0, targetAngle: 0, toleranceDeg: 5, holdSeconds: 0.5 },
+  ], ringGearSys);
+  assert(!resetShared.byId.r1.isLocked && resetShared.byId.r1.holdProgress === 0, "Reset clears lock and holdProgress");
+
   print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);
