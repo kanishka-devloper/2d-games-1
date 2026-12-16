@@ -466,6 +466,27 @@
   ], ringGearSys);
   assert(!resetShared.byId.r1.isLocked && resetShared.byId.r1.holdProgress === 0, "Reset clears lock and holdProgress");
 
+  // --- Phase 11 Milestone 1: Gear Renderer Tests ---
+  const { computeGearLayout, drawGearSystem } =
+    typeof AmberRenderer !== "undefined" ? AmberRenderer : require("./renderer.js");
+
+  const gearLayout = computeGearLayout([
+    { id: "g1", driveSource: "A", ratio: 1.0, angle: 0.4, angularVelocity: 2.0 },
+    { id: "g2", driveSource: "g1", ratio: 2.0, angle: 1.2, angularVelocity: -4.0 },
+  ]);
+  assert(gearLayout.length === 2, "computeGearLayout returns layout for all gears");
+  assert(gearLayout[0].radius > gearLayout[1].radius, "Higher ratio gear has smaller radius");
+  assert(gearLayout[0].x !== gearLayout[1].x || gearLayout[0].y !== gearLayout[1].y, "Gears do not overlap");
+
+  let gearRotations = [];
+  const gearCtx = {
+    ...motorCtx,
+    closePath: noop,
+    rotate: (a) => { gearRotations.push(a); },
+  };
+  drawGearSystem(gearCtx, null, gearLayout);
+  assert(gearRotations.length === 2 && approx(gearRotations[0], 0.4) && approx(gearRotations[1], 1.2), "drawGearSystem uses physics angles");
+
   print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);

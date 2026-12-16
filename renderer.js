@@ -265,10 +265,124 @@
     ctx.restore();
   }
 
+  function computeGearLayout(gearSnapshot, bounds = { x: 420, y: 150, width: 440, height: 210 }) {
+    if (!Array.isArray(gearSnapshot) || gearSnapshot.length === 0) {
+      return [];
+    }
+    const count = gearSnapshot.length;
+    const cols = Math.min(count, 3);
+    const rows = Math.ceil(count / cols);
+    const cellW = bounds.width / cols;
+    const cellH = bounds.height / rows;
+
+    return gearSnapshot.map((gear, idx) => {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const ratio = gear.ratio > 0 ? gear.ratio : 1;
+      const radius = Math.max(20, Math.min(42, 32 / Math.sqrt(ratio)));
+      const teeth = Math.max(8, Math.round(radius * 0.42));
+      return {
+        gear,
+        x: bounds.x + cellW * (col + 0.5),
+        y: bounds.y + cellH * (row + 0.5),
+        radius,
+        teeth,
+      };
+    });
+  }
+
+  function drawGear(ctx, gear, { x, y, radius = 32, teeth = 12 }) {
+    const active = Math.abs(gear.angularVelocity || 0) > 0.05;
+    const toothDepth = 5;
+    const outerR = radius + toothDepth;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(gear.angle || 0);
+
+    // Gear teeth
+    ctx.fillStyle = active ? "#b57830" : "#6e471c";
+    ctx.strokeStyle = active ? "#e5a24a" : "#4a2e10";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let i = 0; i < teeth; i++) {
+      const a0 = (i / teeth) * Math.PI * 2;
+      const a1 = ((i + 0.35) / teeth) * Math.PI * 2;
+      const a2 = ((i + 0.5) / teeth) * Math.PI * 2;
+      const a3 = ((i + 0.85) / teeth) * Math.PI * 2;
+      if (i === 0) ctx.moveTo(Math.cos(a0) * radius, Math.sin(a0) * radius);
+      else ctx.lineTo(Math.cos(a0) * radius, Math.sin(a0) * radius);
+      ctx.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
+      ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+      ctx.lineTo(Math.cos(a3) * radius, Math.sin(a3) * radius);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner brass body
+    const bodyGrad = ctx.createRadialGradient(-4, -4, 3, 0, 0, radius);
+    bodyGrad.addColorStop(0, active ? "#5e3d1a" : "#3a2410");
+    bodyGrad.addColorStop(1, "#1e1208");
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius - 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Spokes
+    ctx.strokeStyle = active ? "#d99b43" : "#7a4e1f";
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * (radius - 5), Math.sin(a) * (radius - 5));
+      ctx.stroke();
+    }
+
+    // Center hub & axle
+    ctx.fillStyle = active ? "#e5a24a" : "#8c5c28";
+    ctx.beginPath();
+    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawGearSystem(ctx, gearSnapshot, layout) {
+    const items = layout || computeGearLayout(gearSnapshot);
+    if (items.length === 0) return;
+
+    const byId = {};
+    for (const item of items) byId[item.gear.id] = item;
+
+    ctx.save();
+    // Draw subtle coupling lines
+    ctx.strokeStyle = "rgba(217, 138, 43, 0.22)";
+    ctx.lineWidth = 2;
+    for (const item of items) {
+      const src = item.gear.driveSource;
+      if (byId[src]) {
+        ctx.beginPath();
+        ctx.moveTo(byId[src].x, byId[src].y);
+        ctx.lineTo(item.x, item.y);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    for (const item of items) {
+      drawGear(ctx, item.gear, item);
+    }
+  }
+
   const api = {
     drawPotentiometer,
     drawMotor,
     computeGaugeAngle,
+    computeGearLayout,
+    drawGear,
+    drawGearSystem,
   };
 
   if (typeof module !== "undefined" && module.exports) {

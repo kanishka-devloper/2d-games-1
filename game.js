@@ -442,6 +442,10 @@
       label: "MOTOR B",
       motor: state.motorB,
     });
+    window.AmberRenderer.drawGearSystem(
+      ctx,
+      window.AmberPhysics.getGearSystemSnapshot(state.gearSystem)
+    );
     window.AmberRenderer.drawPotentiometer(ctx, {
       track: state.track,
       potentiometer: state.potentiometer,
