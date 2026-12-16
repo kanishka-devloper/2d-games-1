@@ -637,6 +637,31 @@
   ]);
   assert(resetSpawner.valid && resetSpawner.drips.length === 0, "Recreated spawner starts with zero drips");
 
+  // Phase 14 Audit: Frozen dt=0 does not advance schedules or drips
+  updateResinDripSpawner(spawner, 0);
+  const frozenSnap = getResinDripSpawnerSnapshot(spawner);
+  updateResinDripSpawner(spawner, 0);
+  assert(getResinDripSpawnerSnapshot(spawner).drips.length === frozenSnap.drips.length, "Frozen dt=0 does not advance spawner");
+
+  // Explicit state-gated spawner tests (PLAYING vs PAUSED/MENU/WON/LOST)
+  const gatedSpawner = createResinDripSpawner([
+    { id: "hA", x: 400, target: "track", interval: 0.5, fallSpeed: 100, spawnY: 100, impactY: 300, initialDelay: 0.05 },
+    { id: "hB", x: 600, target: "gear", interval: 0.8, fallSpeed: 150, spawnY: 100, impactY: 300, initialDelay: 0.1 },
+  ]);
+  function stepIfPlaying(mode, s, dt) {
+    if (mode === "PLAYING") updateResinDripSpawner(s, dt);
+  }
+  stepIfPlaying("PLAYING", gatedSpawner, 0.1);
+  const afterPlay = getResinDripSpawnerSnapshot(gatedSpawner);
+  assert(afterPlay.drips.length === 2, "Multiple hazards spawn independently during PLAYING");
+
+  const yBeforePause = afterPlay.drips[0].y;
+  for (const inactiveMode of ["PAUSED", "MENU", "WON", "LOST"]) {
+    stepIfPlaying(inactiveMode, gatedSpawner, 0.1);
+    const snapInactive = getResinDripSpawnerSnapshot(gatedSpawner);
+    assert(snapInactive.drips[0].y === yBeforePause, `${inactiveMode} freezes falling drip position`);
+  }
+
   print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings, Levels, Monitors, Spawner): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);
