@@ -62,6 +62,8 @@
     motorB: window.AmberPhysics.createMotor(),
     gearSystem: initialGearSystem,
     ringSystem: window.AmberPhysics.createRingSystem(initialLevel.rings, initialGearSystem),
+    monitorA: window.AmberPhysics.createMotorMonitor(initialLevel),
+    monitorB: window.AmberPhysics.createMotorMonitor(initialLevel),
     track: window.AmberInput.DEFAULT_TRACK,
   };
 
@@ -93,6 +95,8 @@
     state.motorB = window.AmberPhysics.createMotor();
     state.gearSystem = window.AmberPhysics.createGearSystem(cfg.gears);
     state.ringSystem = window.AmberPhysics.createRingSystem(cfg.rings, state.gearSystem);
+    state.monitorA = window.AmberPhysics.createMotorMonitor(cfg);
+    state.monitorB = window.AmberPhysics.createMotorMonitor(cfg);
   }
 
   function syncHud() {
@@ -263,6 +267,19 @@
       window.AmberPhysics.getGearSystemSnapshot(state.gearSystem),
       dt
     );
+
+    let loadA = 0;
+    let loadB = 0;
+    for (const g of state.gearSystem.gears) {
+      if (g.driveSource === "A") loadA += Math.abs(g.inputTorque);
+      if (g.driveSource === "B") loadB += Math.abs(g.inputTorque);
+    }
+    window.AmberPhysics.updateMotorMonitor(state.monitorA, state.motorA, loadA, dt);
+    window.AmberPhysics.updateMotorMonitor(state.monitorB, state.motorB, loadB, dt);
+    if (state.monitorA.failed || state.monitorB.failed) {
+      transitionTo(STATES.LOST);
+      return;
+    }
     for (const p of state.particles) {
       p.y += p.vy * dt;
       p.x += (p.vx + Math.sin(state.elapsed * 0.8 + p.phase) * 3) * dt;
@@ -512,6 +529,10 @@
     }),
     getGears: () => window.AmberPhysics.getGearSystemSnapshot(state.gearSystem),
     getRings: () => window.AmberPhysics.getRingSystemSnapshot(state.ringSystem),
+    getMonitors: () => ({
+      monitorA: window.AmberPhysics.getMotorMonitorSnapshot(state.monitorA),
+      monitorB: window.AmberPhysics.getMotorMonitorSnapshot(state.monitorB),
+    }),
     getLevelConfig: () => window.AmberLevels.getLevelConfig(state.levelIndex),
   };
 

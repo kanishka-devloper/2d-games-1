@@ -451,6 +451,95 @@
     );
   }
 
+  function createMotorMonitor(options = {}) {
+    const overloadLimit =
+      typeof options.overloadLimit === "number" && Number.isFinite(options.overloadLimit) && options.overloadLimit > 0
+        ? options.overloadLimit
+        : 16.0;
+    const stallSpeedThreshold =
+      typeof options.stallSpeedThreshold === "number" && Number.isFinite(options.stallSpeedThreshold) && options.stallSpeedThreshold >= 0
+        ? options.stallSpeedThreshold
+        : 0.4;
+    const stallTorqueThreshold =
+      typeof options.stallTorqueThreshold === "number" && Number.isFinite(options.stallTorqueThreshold) && options.stallTorqueThreshold > 0
+        ? options.stallTorqueThreshold
+        : 4.0;
+    const overloadGraceSeconds =
+      typeof options.overloadGraceSeconds === "number" && Number.isFinite(options.overloadGraceSeconds) && options.overloadGraceSeconds > 0
+        ? options.overloadGraceSeconds
+        : 1.5;
+    const stallGraceSeconds =
+      typeof options.stallGraceSeconds === "number" && Number.isFinite(options.stallGraceSeconds) && options.stallGraceSeconds > 0
+        ? options.stallGraceSeconds
+        : 1.8;
+
+    return {
+      overloadLimit,
+      stallSpeedThreshold,
+      stallTorqueThreshold,
+      overloadGraceSeconds,
+      stallGraceSeconds,
+      overloadDuration: 0,
+      stallDuration: 0,
+      overloadRatio: 0,
+      status: "OK",
+      failed: false,
+      failureReason: null,
+    };
+  }
+
+  function updateMotorMonitor(monitor, motor, loadTorque, dt) {
+    if (!monitor || monitor.failed || typeof dt !== "number" || !Number.isFinite(dt) || dt <= 0) {
+      return monitor;
+    }
+    const safeDt = Math.min(dt, 0.1);
+    const safeLoad = typeof loadTorque === "number" && Number.isFinite(loadTorque) ? Math.max(0, loadTorque) : 0;
+
+    monitor.overloadRatio = safeLoad / monitor.overloadLimit;
+    if (monitor.overloadRatio >= 1.0) {
+      monitor.overloadDuration += safeDt;
+    } else {
+      monitor.overloadDuration = Math.max(0, monitor.overloadDuration - safeDt * 1.5);
+    }
+
+    const isStalling =
+      motor.torque >= monitor.stallTorqueThreshold && motor.angularVelocity <= monitor.stallSpeedThreshold;
+    if (isStalling) {
+      monitor.stallDuration += safeDt;
+    } else {
+      monitor.stallDuration = Math.max(0, monitor.stallDuration - safeDt * 1.5);
+    }
+
+    if (monitor.overloadDuration >= monitor.overloadGraceSeconds) {
+      monitor.failed = true;
+      monitor.failureReason = "OVERLOAD";
+      monitor.status = "OVERLOADED";
+    } else if (monitor.stallDuration >= monitor.stallGraceSeconds) {
+      monitor.failed = true;
+      monitor.failureReason = "STALL";
+      monitor.status = "STALLED";
+    } else if (monitor.overloadDuration > 0) {
+      monitor.status = "OVERLOAD_WARNING";
+    } else if (monitor.stallDuration > 0) {
+      monitor.status = "STALL_WARNING";
+    } else {
+      monitor.status = "OK";
+    }
+
+    return monitor;
+  }
+
+  function getMotorMonitorSnapshot(monitor) {
+    return Object.freeze({
+      overloadRatio: monitor.overloadRatio,
+      overloadDuration: monitor.overloadDuration,
+      stallDuration: monitor.stallDuration,
+      status: monitor.status,
+      failed: monitor.failed,
+      failureReason: monitor.failureReason,
+    });
+  }
+
   const api = {
     DEFAULT_TOTAL_VOLTAGE,
     DEFAULT_TOTAL_RESISTANCE,
@@ -476,6 +565,9 @@
     createRingSystem,
     updateRingSystem,
     getRingSystemSnapshot,
+    createMotorMonitor,
+    updateMotorMonitor,
+    getMotorMonitorSnapshot,
   };
 
   if (typeof module !== "undefined" && module.exports) {

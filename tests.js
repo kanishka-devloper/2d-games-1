@@ -539,7 +539,40 @@
     assert(rs.rings.every((r) => Number.isFinite(r.angle)), `Level ${i + 1} rings simulate cleanly`);
   }
 
-  print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings, Levels): ${passed} passed, ${failed} failed`);
+  // --- Phase 13 Milestone 1: Motor Stall & Overload Tests ---
+  const { createMotorMonitor, updateMotorMonitor, getMotorMonitorSnapshot } =
+    typeof AmberPhysics !== "undefined" ? AmberPhysics : require("./physics.js");
+
+  const mon = createMotorMonitor({ overloadLimit: 10, overloadGraceSeconds: 0.3, stallGraceSeconds: 0.3 });
+  const okMotor = { torque: 5, angularVelocity: 4 };
+  updateMotorMonitor(mon, okMotor, 5, 0.1);
+  assert(mon.status === "OK" && !mon.failed, "Normal load stays OK");
+
+  // Short overload spike recovers
+  updateMotorMonitor(mon, okMotor, 12, 0.1);
+  assert(mon.status === "OVERLOAD_WARNING" && !mon.failed, "Short overload triggers warning, not instant failure");
+  updateMotorMonitor(mon, okMotor, 2, 0.1);
+  assert(mon.overloadDuration === 0 && mon.status === "OK", "Overload duration recovers when load drops");
+
+  // Sustained overload fails
+  for (let i = 0; i < 3; i++) updateMotorMonitor(mon, okMotor, 15, 0.1);
+  assert(mon.failed && mon.failureReason === "OVERLOAD", "Sustained overload triggers OVERLOAD failure");
+
+  // Stall detection under meaningful load
+  const monStall = createMotorMonitor({ stallGraceSeconds: 0.2 });
+  updateMotorMonitor(monStall, { torque: 6, angularVelocity: 0.1 }, 2, 0.1);
+  updateMotorMonitor(monStall, { torque: 6, angularVelocity: 0.1 }, 2, 0.1);
+  assert(monStall.failed && monStall.failureReason === "STALL", "Sustained stall triggers STALL failure");
+
+  // No false stall at zero torque
+  const monZero = createMotorMonitor({ stallGraceSeconds: 0.2 });
+  for (let i = 0; i < 5; i++) updateMotorMonitor(monZero, { torque: 0, angularVelocity: 0 }, 0, 0.1);
+  assert(!monZero.failed && monZero.status === "OK", "Zero-torque resting motor does not false-stall");
+
+  const monSnap = getMotorMonitorSnapshot(monStall);
+  assert(monSnap.failed && monSnap.failureReason === "STALL", "getMotorMonitorSnapshot returns failure state");
+
+  print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings, Levels, Monitors): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);
   }
