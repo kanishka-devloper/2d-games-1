@@ -99,6 +99,74 @@
     return { valid: true, reason: null };
   }
 
+  function createMotor(options = {}) {
+    const maxVoltage =
+      typeof options.maxVoltage === "number" && Number.isFinite(options.maxVoltage) && options.maxVoltage > 0
+        ? options.maxVoltage
+        : DEFAULT_TOTAL_VOLTAGE;
+    const maxTorque =
+      typeof options.maxTorque === "number" && Number.isFinite(options.maxTorque) && options.maxTorque > 0
+        ? options.maxTorque
+        : 18.0;
+    const inertia =
+      typeof options.inertia === "number" && Number.isFinite(options.inertia) && options.inertia > 0
+        ? options.inertia
+        : 1.2;
+    const damping =
+      typeof options.damping === "number" && Number.isFinite(options.damping) && options.damping >= 0
+        ? options.damping
+        : 1.8;
+
+    return {
+      maxVoltage,
+      maxTorque,
+      inertia,
+      damping,
+      voltage: 0,
+      drive: 0,
+      torque: 0,
+      angularVelocity: 0,
+      rpm: 0,
+      angle: 0,
+    };
+  }
+
+  function updateMotor(motor, voltage, dt) {
+    if (typeof dt !== "number" || !Number.isFinite(dt) || dt <= 0) {
+      return motor;
+    }
+    const safeDt = Math.min(dt, 0.1);
+    const safeVoltage =
+      typeof voltage === "number" && Number.isFinite(voltage)
+        ? Math.max(0, Math.min(motor.maxVoltage, voltage))
+        : 0;
+
+    const drive = safeVoltage / motor.maxVoltage;
+    const driveTorque = motor.maxTorque * drive;
+    const netTorque = driveTorque - motor.damping * motor.angularVelocity;
+    const alpha = netTorque / motor.inertia;
+
+    motor.voltage = safeVoltage;
+    motor.drive = drive;
+    motor.torque = driveTorque;
+    motor.angularVelocity = Math.max(0, motor.angularVelocity + alpha * safeDt);
+    motor.angle = (motor.angle + motor.angularVelocity * safeDt) % (Math.PI * 2);
+    motor.rpm = (motor.angularVelocity * 60) / (Math.PI * 2);
+
+    return motor;
+  }
+
+  function getMotorSnapshot(motor) {
+    return Object.freeze({
+      voltage: motor.voltage,
+      drive: motor.drive,
+      torque: motor.torque,
+      angularVelocity: motor.angularVelocity,
+      rpm: motor.rpm,
+      angle: motor.angle,
+    });
+  }
+
   const api = {
     DEFAULT_TOTAL_VOLTAGE,
     DEFAULT_TOTAL_RESISTANCE,
@@ -109,6 +177,9 @@
     recalculatePotentiometer,
     getPotentiometerSnapshot,
     validatePotentiometerInvariants,
+    createMotor,
+    updateMotor,
+    getMotorSnapshot,
   };
 
   if (typeof module !== "undefined" && module.exports) {

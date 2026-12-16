@@ -222,7 +222,46 @@
   );
   assert(Boolean(renderedKnobArc), "Renderer draws wiper knob at exact input.js coordinates");
 
-  print(`Potentiometer, Input & Renderer Tests: ${passed} passed, ${failed} failed`);
+  // --- Phase 7: Twin Motor Simulation Tests ---
+  const { createMotor, updateMotor, getMotorSnapshot } =
+    typeof AmberPhysics !== "undefined" ? AmberPhysics : require("./physics.js");
+
+  const mA = createMotor();
+  const mB = createMotor();
+  assert(mA.angularVelocity === 0 && mA.rpm === 0 && mB.angularVelocity === 0, "Motors initialize at rest");
+
+  updateMotor(mA, 0, 0.016);
+  assert(mA.torque === 0 && mA.angularVelocity === 0, "Zero voltage produces zero torque and no motion");
+
+  updateMotor(mA, 6.0, 0.016);
+  const t6 = mA.torque;
+  const w1 = mA.angularVelocity;
+  updateMotor(mA, 12.0, 0.016);
+  assert(mA.torque > t6, "Higher voltage increases available torque");
+  assert(mA.angularVelocity > w1 && mA.angularVelocity < 10, "Motor accelerates progressively without instant jump");
+
+  // Removing voltage allows deceleration
+  const peakW = mA.angularVelocity;
+  for (let i = 0; i < 10; i++) updateMotor(mA, 0, 0.016);
+  assert(mA.angularVelocity < peakW && mA.angularVelocity >= 0, "Removing voltage decelerates motor");
+
+  // Independent Motor A and B response
+  updateMotor(mB, 9.0, 0.05);
+  assert(mB.torque > 0 && mA.torque === 0, "Motor A and B respond independently");
+
+  // Invalid timestep and numerical inputs handled safely
+  const beforeW = mB.angularVelocity;
+  updateMotor(mB, NaN, 0.016);
+  updateMotor(mB, 6.0, -1);
+  updateMotor(mB, 6.0, NaN);
+  assert(Number.isFinite(mB.angularVelocity) && mB.angularVelocity >= 0, "Invalid inputs do not corrupt motor state");
+  assert(beforeW > 0, "Motor had valid speed before invalid input check");
+
+  // Snapshot
+  const snapA = getMotorSnapshot(mA);
+  assert(typeof snapA.rpm === "number" && Number.isFinite(snapA.rpm), "getMotorSnapshot returns finite RPM");
+
+  print(`All Tests (Potentiometer, Input, Renderer, Motors): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);
   }

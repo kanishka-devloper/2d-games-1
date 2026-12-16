@@ -48,6 +48,8 @@
     rafId: null,
     particles: createParticles(28),
     potentiometer: window.AmberPhysics.createPotentiometer(),
+    motorA: window.AmberPhysics.createMotor(),
+    motorB: window.AmberPhysics.createMotor(),
     track: window.AmberInput.DEFAULT_TRACK,
   };
 
@@ -70,6 +72,8 @@
   function resetPlayableSession() {
     state.elapsed = 0;
     state.potentiometer = window.AmberPhysics.createPotentiometer();
+    state.motorA = window.AmberPhysics.createMotor();
+    state.motorB = window.AmberPhysics.createMotor();
   }
 
   function syncHud() {
@@ -225,6 +229,8 @@
       return;
     }
     state.elapsed += dt;
+    window.AmberPhysics.updateMotor(state.motorA, state.potentiometer.voltageA, dt);
+    window.AmberPhysics.updateMotor(state.motorB, state.potentiometer.voltageB, dt);
     for (const p of state.particles) {
       p.y += p.vy * dt;
       p.x += (p.vx + Math.sin(state.elapsed * 0.8 + p.phase) * 3) * dt;
@@ -448,6 +454,10 @@
     transitionTo,
     restartSession,
     getPotentiometer: () => window.AmberPhysics.getPotentiometerSnapshot(state.potentiometer),
+    getMotors: () => ({
+      motorA: window.AmberPhysics.getMotorSnapshot(state.motorA),
+      motorB: window.AmberPhysics.getMotorSnapshot(state.motorB),
+    }),
   };
 
   resizeCanvas();
