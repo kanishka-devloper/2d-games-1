@@ -37,33 +37,31 @@
   const btnPrimary = document.getElementById("btn-primary");
   const btnSecondary = document.getElementById("btn-secondary");
   const hudStatus = document.getElementById("hud-status");
+  const hudLevel = document.getElementById("hud-level");
   const hudVoltageA = document.getElementById("hud-voltage-a");
   const hudVoltageB = document.getElementById("hud-voltage-b");
+  const hudRings = document.getElementById("hud-rings");
 
-  const DEFAULT_GEAR_FIXTURE = [
-    { id: "gA", driveSource: "A", ratio: 1.0, externalMesh: true },
-    { id: "gB", driveSource: "B", ratio: 1.0, externalMesh: true },
-  ];
-
-  const DEFAULT_RING_FIXTURE = [
-    { id: "rA", gearId: "gA", targetAngle: 90, toleranceDeg: 5, holdSeconds: 0.6 },
-    { id: "rB", gearId: "gB", targetAngle: 270, toleranceDeg: 5, holdSeconds: 0.6 },
-  ];
-
-  const initialGearSystem = window.AmberPhysics.createGearSystem(DEFAULT_GEAR_FIXTURE);
+  const initialLevel = window.AmberLevels.getLevelConfig(0);
+  const initialGearSystem = window.AmberPhysics.createGearSystem(initialLevel.gears);
 
   const state = {
     mode: STATES.MENU,
+    levelIndex: 0,
+    levelConfig: initialLevel,
     dpr: 1,
     elapsed: 0,
     lastTimestamp: 0,
     rafId: null,
     particles: createParticles(28),
-    potentiometer: window.AmberPhysics.createPotentiometer(),
+    potentiometer: window.AmberPhysics.createPotentiometer({
+      totalVoltage: initialLevel.totalVoltage,
+      wiperPosition: initialLevel.initialWiper,
+    }),
     motorA: window.AmberPhysics.createMotor(),
     motorB: window.AmberPhysics.createMotor(),
     gearSystem: initialGearSystem,
-    ringSystem: window.AmberPhysics.createRingSystem(DEFAULT_RING_FIXTURE, initialGearSystem),
+    ringSystem: window.AmberPhysics.createRingSystem(initialLevel.rings, initialGearSystem),
     track: window.AmberInput.DEFAULT_TRACK,
   };
 
@@ -84,12 +82,17 @@
   }
 
   function resetPlayableSession() {
+    const cfg = window.AmberLevels.getLevelConfig(state.levelIndex) || window.AmberLevels.getLevelConfig(0);
+    state.levelConfig = cfg;
     state.elapsed = 0;
-    state.potentiometer = window.AmberPhysics.createPotentiometer();
+    state.potentiometer = window.AmberPhysics.createPotentiometer({
+      totalVoltage: cfg.totalVoltage,
+      wiperPosition: cfg.initialWiper,
+    });
     state.motorA = window.AmberPhysics.createMotor();
     state.motorB = window.AmberPhysics.createMotor();
-    state.gearSystem = window.AmberPhysics.createGearSystem(DEFAULT_GEAR_FIXTURE);
-    state.ringSystem = window.AmberPhysics.createRingSystem(DEFAULT_RING_FIXTURE, state.gearSystem);
+    state.gearSystem = window.AmberPhysics.createGearSystem(cfg.gears);
+    state.ringSystem = window.AmberPhysics.createRingSystem(cfg.rings, state.gearSystem);
   }
 
   function syncHud() {
@@ -106,6 +109,13 @@
     if (hudVoltageA && hudVoltageB && state.potentiometer) {
       hudVoltageA.textContent = `${state.potentiometer.voltageA.toFixed(1)} V`;
       hudVoltageB.textContent = `${state.potentiometer.voltageB.toFixed(1)} V`;
+    }
+    if (hudLevel && state.levelConfig) {
+      hudLevel.textContent = `CAVERN 0${state.levelConfig.id}`;
+    }
+    if (hudRings && state.ringSystem) {
+      const locked = state.ringSystem.rings.filter((r) => r.isLocked).length;
+      hudRings.textContent = `${locked} / ${state.ringSystem.rings.length}`;
     }
   }
 
@@ -502,6 +512,7 @@
     }),
     getGears: () => window.AmberPhysics.getGearSystemSnapshot(state.gearSystem),
     getRings: () => window.AmberPhysics.getRingSystemSnapshot(state.ringSystem),
+    getLevelConfig: () => window.AmberLevels.getLevelConfig(state.levelIndex),
   };
 
   resizeCanvas();

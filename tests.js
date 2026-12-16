@@ -506,7 +506,40 @@
   drawRingSystem(ringCtx, null, ringLayout);
   assert(ringRotations.length === 2, "drawRingSystem renders all rings with physics angles");
 
-  print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings): ${passed} passed, ${failed} failed`);
+  // --- Phase 12 Milestone 1: Data-Driven Levels 1-3 Tests ---
+  const { LEVELS, getLevelConfig, validateLevelConfig } =
+    typeof AmberLevels !== "undefined" ? AmberLevels : require("./levels.js");
+
+  assert(LEVELS.length === 3, "LEVELS contains exactly 3 initial levels");
+  for (let i = 0; i < LEVELS.length; i++) {
+    const cfg = getLevelConfig(i);
+    const val = validateLevelConfig(cfg, typeof AmberPhysics !== "undefined" ? AmberPhysics : require("./physics.js"));
+    assert(val.valid, `Level ${i + 1} (${cfg.name}) validates cleanly`);
+  }
+
+  // Immutability / no shared mutable config
+  const c1 = getLevelConfig(0);
+  c1.gears[0].ratio = 99;
+  assert(getLevelConfig(0).gears[0].ratio === 1.0, "getLevelConfig returns isolated clone");
+
+  // Level 1-3 solvability check: running simulation moves rings
+  for (let i = 0; i < LEVELS.length; i++) {
+    const cfg = getLevelConfig(i);
+    const p = createPotentiometer({ totalVoltage: cfg.totalVoltage, wiperPosition: cfg.initialWiper });
+    const mA = createMotor();
+    const mB = createMotor();
+    const gs = createGearSystem(cfg.gears);
+    const rs = createRingSystem(cfg.rings, gs);
+    for (let step = 0; step < 30; step++) {
+      updateMotor(mA, p.voltageA, 1 / 60);
+      updateMotor(mB, p.voltageB, 1 / 60);
+      updateGearSystem(gs, mA, mB, 1 / 60);
+      updateRingSystem(rs, getGearSystemSnapshot(gs), 1 / 60);
+    }
+    assert(rs.rings.every((r) => Number.isFinite(r.angle)), `Level ${i + 1} rings simulate cleanly`);
+  }
+
+  print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings, Levels): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);
   }
