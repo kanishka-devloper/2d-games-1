@@ -124,6 +124,71 @@
   listeners.pointerup({ pointerId: 1 });
   assert(!ctrl.isDragging(), "Pointerup stops dragging");
 
+  // --- Milestone 2: Robustness & Regression Tests ---
+  const { clientToLogical } = typeof AmberInput !== "undefined" ? AmberInput : require("./input.js");
+
+  // Canvas resize, CSS scaling, and bounding rect offset
+  const scaledCanvas = {
+    getBoundingClientRect: () => ({ left: 100, top: 50, width: 640, height: 360 }),
+  };
+  const mapped = clientToLogical(scaledCanvas, 420, 230, 1280, 720);
+  assert(approx(mapped.x, 640) && approx(mapped.y, 360), "CSS scaled + offset maps to logical center");
+
+  // Invalid / zero-sized canvas rect
+  const zeroCanvas = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0 }) };
+  const zeroMapped = clientToLogical(zeroCanvas, 200, 200, 1280, 720);
+  assert(zeroMapped.x === 0 && zeroMapped.y === 0, "Zero-sized canvas rect handled safely");
+
+  // Pointercancel stops drag
+  setWiperPosition(inputPot, 0.5);
+  listeners.pointerdown({ pointerId: 2, clientX: knobMid.x, clientY: knobMid.y, preventDefault: () => {} });
+  assert(ctrl.isDragging(), "Drag started for pointercancel test");
+  listeners.pointercancel({ pointerId: 2 });
+  assert(!ctrl.isDragging(), "pointercancel stops drag");
+
+  // Lostpointercapture stops drag
+  listeners.pointerdown({ pointerId: 3, clientX: knobMid.x, clientY: knobMid.y, preventDefault: () => {} });
+  assert(ctrl.isDragging(), "Drag started for lostpointercapture test");
+  listeners.lostpointercapture({ pointerId: 3 });
+  assert(!ctrl.isDragging(), "lostpointercapture stops drag");
+
+  // Multiple pointer IDs: second pointer ignored while first is active
+  listeners.pointerdown({ pointerId: 10, clientX: knobMid.x, clientY: knobMid.y, preventDefault: () => {} });
+  listeners.pointermove({ pointerId: 11, clientX: DEFAULT_TRACK.x1, clientY: DEFAULT_TRACK.y1 });
+  assert(approx(inputPot.wiperPosition, 0.5), "Second pointer ID ignored during active drag");
+  listeners.pointerup({ pointerId: 10 });
+
+  // State transition during active drag stops drag
+  listeners.pointerdown({ pointerId: 12, clientX: knobMid.x, clientY: knobMid.y, preventDefault: () => {} });
+  interactive = false;
+  listeners.pointermove({ pointerId: 12, clientX: DEFAULT_TRACK.x1, clientY: DEFAULT_TRACK.y1 });
+  assert(!ctrl.isDragging(), "State transition to non-PLAYING stops active drag");
+
+  // Browser focus loss (blur) & destroy() cleanup
+  let blurHandler = null;
+  const mockWin = {
+    addEventListener: (ev, fn) => { if (ev === "blur") blurHandler = fn; },
+    removeEventListener: (ev, fn) => { if (ev === "blur" && blurHandler === fn) blurHandler = null; },
+  };
+  interactive = true;
+  const ctrl2 = createWiperInputController({
+    canvas: mockCanvas,
+    logicalWidth: 1280,
+    logicalHeight: 720,
+    track: DEFAULT_TRACK,
+    getPotentiometer: () => inputPot,
+    canInteract: () => interactive,
+    windowObj: mockWin,
+    physicsApi: typeof AmberPhysics !== "undefined" ? AmberPhysics : require("./physics.js"),
+  });
+  listeners.pointerdown({ pointerId: 20, clientX: knobMid.x, clientY: knobMid.y, preventDefault: () => {} });
+  assert(ctrl2.isDragging(), "Drag active before blur");
+  blurHandler();
+  assert(!ctrl2.isDragging(), "Window blur stops active drag");
+  ctrl2.destroy();
+  ctrl2.destroy();
+  assert(blurHandler === null, "destroy() cleans up blur listener idempotently");
+
   print(`Potentiometer & Input Tests: ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);

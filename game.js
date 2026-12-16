@@ -142,6 +142,10 @@
       resetPlayableSession();
     }
 
+    if (nextMode !== STATES.PLAYING && inputController) {
+      inputController.cancelDrag();
+    }
+
     state.mode = nextMode;
     syncHud();
     syncOverlay();
@@ -421,7 +425,7 @@
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("resize", resizeCanvas);
 
-  window.AmberInput.createWiperInputController({
+  const inputController = window.AmberInput.createWiperInputController({
     canvas,
     logicalWidth: LOGICAL_WIDTH,
     logicalHeight: LOGICAL_HEIGHT,

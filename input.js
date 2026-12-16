@@ -57,9 +57,11 @@
     canInteract,
     onWiperChange,
     physicsApi = globalScope.AmberPhysics,
+    windowObj = typeof window !== "undefined" ? window : null,
   }) {
     let activePointerId = null;
     let isDragging = false;
+    let destroyed = false;
 
     function stopDragging(pointerId) {
       if (!isDragging) return;
@@ -73,6 +75,10 @@
         canvas.releasePointerCapture(pointerId);
       }
       activePointerId = null;
+    }
+
+    function onWindowBlur() {
+      stopDragging(activePointerId);
     }
 
     function onPointerDown(event) {
@@ -136,15 +142,25 @@
     canvas.addEventListener("pointerup", onPointerUp);
     canvas.addEventListener("pointercancel", onPointerCancel);
     canvas.addEventListener("lostpointercapture", onLostPointerCapture);
+    if (windowObj && windowObj.addEventListener) {
+      windowObj.addEventListener("blur", onWindowBlur);
+    }
 
     return {
       isDragging: () => isDragging,
+      cancelDrag: () => stopDragging(activePointerId),
       destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        stopDragging(activePointerId);
         canvas.removeEventListener("pointerdown", onPointerDown);
         canvas.removeEventListener("pointermove", onPointerMove);
         canvas.removeEventListener("pointerup", onPointerUp);
         canvas.removeEventListener("pointercancel", onPointerCancel);
         canvas.removeEventListener("lostpointercapture", onLostPointerCapture);
+        if (windowObj && windowObj.removeEventListener) {
+          windowObj.removeEventListener("blur", onWindowBlur);
+        }
       },
     };
   }
