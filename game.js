@@ -65,6 +65,7 @@
     monitorA: window.AmberPhysics.createMotorMonitor(initialLevel),
     monitorB: window.AmberPhysics.createMotorMonitor(initialLevel),
     dripSpawner: window.AmberPhysics.createResinDripSpawner(initialLevel.hazards || []),
+    hardenedTrack: window.AmberPhysics.createHardenedTrackState(),
     track: window.AmberInput.DEFAULT_TRACK,
   };
 
@@ -99,6 +100,7 @@
     state.monitorA = window.AmberPhysics.createMotorMonitor(cfg);
     state.monitorB = window.AmberPhysics.createMotorMonitor(cfg);
     state.dripSpawner = window.AmberPhysics.createResinDripSpawner(cfg.hazards || []);
+    state.hardenedTrack = window.AmberPhysics.createHardenedTrackState();
   }
 
   function syncHud() {
@@ -283,6 +285,12 @@
       return;
     }
     window.AmberPhysics.updateResinDripSpawner(state.dripSpawner, dt);
+    window.AmberPhysics.updateHardenedTrack(
+      state.hardenedTrack,
+      state.dripSpawner.impacted,
+      state.track,
+      dt
+    );
     for (const p of state.particles) {
       p.y += p.vy * dt;
       p.x += (p.vx + Math.sin(state.elapsed * 0.8 + p.phase) * 3) * dt;
@@ -517,6 +525,8 @@
     track: state.track,
     getPotentiometer: () => state.potentiometer,
     canInteract: () => state.mode === STATES.PLAYING,
+    constrainWiperPosition: (curT, nextT) =>
+      window.AmberPhysics.resolveWiperMovementWithHardening(curT, nextT, state.hardenedTrack),
     onWiperChange: () => syncHud(),
   });
 
@@ -537,6 +547,7 @@
       monitorB: window.AmberPhysics.getMotorMonitorSnapshot(state.monitorB),
     }),
     getDrips: () => window.AmberPhysics.getResinDripSpawnerSnapshot(state.dripSpawner),
+    getHardenedTrack: () => window.AmberPhysics.getHardenedTrackSnapshot(state.hardenedTrack),
     getLevelConfig: () => window.AmberLevels.getLevelConfig(state.levelIndex),
   };
 

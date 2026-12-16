@@ -55,6 +55,7 @@
     track = DEFAULT_TRACK,
     getPotentiometer,
     canInteract,
+    constrainWiperPosition,
     onWiperChange,
     physicsApi = globalScope.AmberPhysics,
     windowObj = typeof window !== "undefined" ? window : null,
@@ -112,7 +113,10 @@
       if (!pot) return;
 
       const pt = clientToLogical(canvas, event.clientX, event.clientY, logicalWidth, logicalHeight);
-      const t = projectPointOntoTrack(pt.x, pt.y, track);
+      let t = projectPointOntoTrack(pt.x, pt.y, track);
+      if (constrainWiperPosition) {
+        t = constrainWiperPosition(pot.wiperPosition, t);
+      }
       physicsApi.setWiperPosition(pot, t);
       if (onWiperChange) {
         onWiperChange(pot);

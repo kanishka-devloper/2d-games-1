@@ -659,6 +659,95 @@
     });
   }
 
+  function createHardenedTrackState() {
+    return { segments: [], nextSeq: 1 };
+  }
+
+  function mergeHardenedSegments(segments) {
+    if (segments.length <= 1) return segments;
+    const sorted = [...segments].sort((a, b) => a.tStart - b.tStart);
+    const merged = [sorted[0]];
+    for (let i = 1; i < sorted.length; i++) {
+      const prev = merged[merged.length - 1];
+      const curr = sorted[i];
+      if (curr.tStart <= prev.tEnd + 1e-6) {
+        prev.tEnd = Math.max(prev.tEnd, curr.tEnd);
+        prev.remaining = Math.max(prev.remaining, curr.remaining);
+      } else {
+        merged.push(curr);
+      }
+    }
+    return merged;
+  }
+
+  function addHardenedTrackSegment(trackState, { x, width = 48, duration = 2.5, sourceDripId = null }, track) {
+    if (!trackState || !track || typeof x !== "number" || !Number.isFinite(x)) return null;
+    const len = track.x2 - track.x1;
+    if (len <= 0) return null;
+    const halfW = Math.max(4, width) / 2;
+    if (x + halfW < track.x1 || x - halfW > track.x2) return null;
+
+    const tStart = Math.max(0, Math.min(1, (x - halfW - track.x1) / len));
+    const tEnd = Math.max(0, Math.min(1, (x + halfW - track.x1) / len));
+    if (tEnd <= tStart) return null;
+
+    const seg = {
+      id: `seg#${trackState.nextSeq++}`,
+      tStart,
+      tEnd,
+      remaining: typeof duration === "number" && Number.isFinite(duration) && duration > 0 ? duration : 2.5,
+      sourceDripId,
+    };
+    trackState.segments = mergeHardenedSegments([...trackState.segments, seg]);
+    return seg;
+  }
+
+  function updateHardenedTrack(trackState, impactedDrips, track, dt) {
+    if (!trackState || typeof dt !== "number" || !Number.isFinite(dt) || dt < 0) return trackState;
+    const safeDt = Math.min(dt, 0.1);
+    if (safeDt > 0) {
+      trackState.segments = trackState.segments
+        .map((s) => ({ ...s, remaining: s.remaining - safeDt }))
+        .filter((s) => s.remaining > 0);
+    }
+    if (Array.isArray(impactedDrips)) {
+      for (const drip of impactedDrips) {
+        if (drip && drip.target === "track") {
+          addHardenedTrackSegment(
+            trackState,
+            { x: drip.x, width: drip.width || 48, duration: drip.hardenDuration || 2.5, sourceDripId: drip.id },
+            track
+          );
+        }
+      }
+    }
+    return trackState;
+  }
+
+  function resolveWiperMovementWithHardening(currentT, desiredT, trackState) {
+    let target = clampWiperPosition(desiredT, currentT);
+    if (!trackState || !Array.isArray(trackState.segments) || trackState.segments.length === 0) {
+      return target;
+    }
+    for (const seg of trackState.segments) {
+      if (target > currentT && currentT <= seg.tStart && target > seg.tStart) {
+        target = Math.min(target, seg.tStart);
+      } else if (target < currentT && currentT >= seg.tEnd && target < seg.tEnd) {
+        target = Math.max(target, seg.tEnd);
+      } else if (target > seg.tStart && target < seg.tEnd) {
+        const distStart = Math.abs(currentT - seg.tStart);
+        const distEnd = Math.abs(currentT - seg.tEnd);
+        target = distStart <= distEnd ? seg.tStart : seg.tEnd;
+      }
+    }
+    return clampWiperPosition(target, currentT);
+  }
+
+  function getHardenedTrackSnapshot(trackState) {
+    if (!trackState || !Array.isArray(trackState.segments)) return Object.freeze([]);
+    return Object.freeze(trackState.segments.map((s) => Object.freeze({ ...s })));
+  }
+
   const api = {
     DEFAULT_TOTAL_VOLTAGE,
     DEFAULT_TOTAL_RESISTANCE,
@@ -691,6 +780,11 @@
     createResinDripSpawner,
     updateResinDripSpawner,
     getResinDripSpawnerSnapshot,
+    createHardenedTrackState,
+    addHardenedTrackSegment,
+    updateHardenedTrack,
+    resolveWiperMovementWithHardening,
+    getHardenedTrackSnapshot,
   };
 
   if (typeof module !== "undefined" && module.exports) {

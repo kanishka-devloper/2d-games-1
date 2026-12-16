@@ -662,7 +662,50 @@
     assert(snapInactive.drips[0].y === yBeforePause, `${inactiveMode} freezes falling drip position`);
   }
 
-  print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings, Levels, Monitors, Spawner): ${passed} passed, ${failed} failed`);
+  // --- Phase 15 Milestone 1: Resin Track Hardening Tests ---
+  const {
+    createHardenedTrackState,
+    updateHardenedTrack,
+    resolveWiperMovementWithHardening,
+    getHardenedTrackSnapshot,
+  } = typeof AmberPhysics !== "undefined" ? AmberPhysics : require("./physics.js");
+
+  const hTrack = createHardenedTrackState();
+  // Gear-target drip should be ignored
+  updateHardenedTrack(hTrack, [{ id: "dG", target: "gear", x: 640, hardenDuration: 2.0 }], DEFAULT_TRACK, 0.1);
+  assert(hTrack.segments.length === 0, "Gear-target drip does not harden track");
+
+  // Track-target drip at midpoint (640 -> t=0.5)
+  updateHardenedTrack(hTrack, [{ id: "dT", target: "track", x: 640, width: 60, hardenDuration: 0.5 }], DEFAULT_TRACK, 0.05);
+  assert(hTrack.segments.length === 1, "Track-target drip creates hardened segment");
+
+  const seg = hTrack.segments[0];
+  // Moving right from 0.2 toward 0.8 clamps at seg.tStart
+  const blockedRight = resolveWiperMovementWithHardening(0.2, 0.8, hTrack);
+  assert(approx(blockedRight, seg.tStart), "Wiper blocked at left boundary of hardened segment");
+  // Moving left from 0.8 toward 0.2 clamps at seg.tEnd
+  const blockedLeft = resolveWiperMovementWithHardening(0.8, 0.2, hTrack);
+  assert(approx(blockedLeft, seg.tEnd), "Wiper blocked at right boundary of hardened segment");
+  // Moving away from segment is allowed
+  assert(approx(resolveWiperMovementWithHardening(0.2, 0.1, hTrack), 0.1), "Wiper can move away from hardened segment");
+
+  // Expiry restores movement
+  for (let i = 0; i < 6; i++) updateHardenedTrack(hTrack, [], DEFAULT_TRACK, 0.1);
+  assert(getHardenedTrackSnapshot(hTrack).length === 0, "Hardened segment expires cleanly");
+  assert(approx(resolveWiperMovementWithHardening(0.2, 0.8, hTrack), 0.8), "Wiper moves freely after expiry");
+
+  // Phase 15 Audit: Overlapping segments merge & retain max duration; voltage conserved
+  const hOverlap = createHardenedTrackState();
+  updateHardenedTrack(hOverlap, [
+    { id: "d1", target: "track", x: 600, width: 60, hardenDuration: 0.5 },
+    { id: "d2", target: "track", x: 630, width: 60, hardenDuration: 1.5 },
+  ], DEFAULT_TRACK, 0.05);
+  assert(hOverlap.segments.length === 1 && approx(hOverlap.segments[0].remaining, 1.5), "Overlapping segments merge and keep max duration");
+  const blockedT = resolveWiperMovementWithHardening(0.1, 0.9, hOverlap);
+  setWiperPosition(pot, blockedT);
+  assert(approx(pot.voltageA + pot.voltageB, 12.0), "Voltage conserved at 12V during track obstruction");
+
+  print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings, Levels, Monitors, Spawner, TrackHardening): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);
   }
