@@ -487,6 +487,25 @@
   drawGearSystem(gearCtx, null, gearLayout);
   assert(gearRotations.length === 2 && approx(gearRotations[0], 0.4) && approx(gearRotations[1], 1.2), "drawGearSystem uses physics angles");
 
+  // --- Phase 11 Milestone 2: Ring Renderer Tests ---
+  const { computeRingLayout, drawRingSystem } =
+    typeof AmberRenderer !== "undefined" ? AmberRenderer : require("./renderer.js");
+
+  const ringLayout = computeRingLayout([
+    { id: "r1", angle: 45, targetAngle: 90, toleranceDeg: 5, holdSeconds: 0.6, holdProgress: 0.3, isAligned: false, isLocked: false },
+    { id: "r2", angle: 270, targetAngle: 270, toleranceDeg: 5, holdSeconds: 0.6, holdProgress: 0.6, isAligned: true, isLocked: true },
+  ]);
+  assert(ringLayout.length === 2, "computeRingLayout returns layout for all rings");
+  assert(ringLayout[0].x !== ringLayout[1].x, "Rings do not overlap");
+
+  let ringRotations = [];
+  const ringCtx = {
+    ...gearCtx,
+    rotate: (a) => { ringRotations.push(a); },
+  };
+  drawRingSystem(ringCtx, null, ringLayout);
+  assert(ringRotations.length === 2, "drawRingSystem renders all rings with physics angles");
+
   print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);

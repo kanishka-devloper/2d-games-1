@@ -376,6 +376,101 @@
     }
   }
 
+  function computeRingLayout(ringSnapshot, bounds = { x: 420, y: 365, width: 440, height: 100 }) {
+    if (!Array.isArray(ringSnapshot) || ringSnapshot.length === 0) {
+      return [];
+    }
+    const count = ringSnapshot.length;
+    const cellW = bounds.width / count;
+    const radius = Math.max(24, Math.min(38, cellW * 0.34));
+    return ringSnapshot.map((ring, idx) => ({
+      ring,
+      x: bounds.x + cellW * (idx + 0.5),
+      y: bounds.y + bounds.height * 0.5,
+      radius,
+    }));
+  }
+
+  function drawRing(ctx, ring, { x, y, radius = 36 }) {
+    const degToRad = Math.PI / 180;
+    const targetRad = (ring.targetAngle - 90) * degToRad;
+    const tolRad = (ring.toleranceDeg || 5) * degToRad;
+    const currentRad = (ring.angle - 90) * degToRad;
+    const holdRatio = ring.holdSeconds > 0 ? Math.max(0, Math.min(1, ring.holdProgress / ring.holdSeconds)) : 0;
+
+    ctx.save();
+
+    // Outer housing
+    ctx.fillStyle = "#160e08";
+    ctx.strokeStyle = ring.isLocked ? "#f7c774" : ring.isAligned ? "#e59838" : "#6e471c";
+    ctx.lineWidth = ring.isLocked ? 3 : 2;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Stationary target tolerance arc
+    ctx.strokeStyle = ring.isLocked ? "rgba(255, 220, 140, 0.85)" : "rgba(224, 145, 50, 0.45)";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(x, y, radius - 5, targetRad - tolRad, targetRad + tolRad);
+    ctx.stroke();
+
+    // Stationary target marker
+    ctx.strokeStyle = "#ffe0a3";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(targetRad) * (radius - 10), y + Math.sin(targetRad) * (radius - 10));
+    ctx.lineTo(x + Math.cos(targetRad) * (radius + 3), y + Math.sin(targetRad) * (radius + 3));
+    ctx.stroke();
+
+    // Stabilization hold-progress arc
+    if (holdRatio > 0) {
+      ctx.strokeStyle = ring.isLocked ? "#ffe4a8" : "#f5b85c";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(x, y, radius - 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * holdRatio);
+      ctx.stroke();
+    }
+
+    // Rotating inner indicator driven by actual ring.angle
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(currentRad);
+    ctx.strokeStyle = ring.isLocked ? "#ffe4a8" : "#d99b43";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(radius - 10, 0);
+    ctx.stroke();
+    ctx.restore();
+
+    // Center bearing
+    ctx.fillStyle = ring.isLocked ? "#ffe0a3" : "#8c5c28";
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Compact status label
+    ctx.textAlign = "center";
+    ctx.fillStyle = ring.isLocked ? "#ffe0a3" : "rgba(243, 213, 165, 0.78)";
+    ctx.font = "600 11px system-ui, -apple-system, sans-serif";
+    ctx.fillText(
+      ring.isLocked ? "LOCKED" : `${Math.round(ring.angle)}° / ${Math.round(ring.targetAngle)}°`,
+      x,
+      y + radius + 15
+    );
+
+    ctx.restore();
+  }
+
+  function drawRingSystem(ctx, ringSnapshot, layout) {
+    const items = layout || computeRingLayout(ringSnapshot);
+    for (const item of items) {
+      drawRing(ctx, item.ring, item);
+    }
+  }
+
   const api = {
     drawPotentiometer,
     drawMotor,
@@ -383,6 +478,9 @@
     computeGearLayout,
     drawGear,
     drawGearSystem,
+    computeRingLayout,
+    drawRing,
+    drawRingSystem,
   };
 
   if (typeof module !== "undefined" && module.exports) {

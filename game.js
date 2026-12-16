@@ -446,6 +446,10 @@
       ctx,
       window.AmberPhysics.getGearSystemSnapshot(state.gearSystem)
     );
+    window.AmberRenderer.drawRingSystem(
+      ctx,
+      window.AmberPhysics.getRingSystemSnapshot(state.ringSystem)
+    );
     window.AmberRenderer.drawPotentiometer(ctx, {
       track: state.track,
       potentiometer: state.potentiometer,
