@@ -64,6 +64,7 @@
     ringSystem: window.AmberPhysics.createRingSystem(initialLevel.rings, initialGearSystem),
     monitorA: window.AmberPhysics.createMotorMonitor(initialLevel),
     monitorB: window.AmberPhysics.createMotorMonitor(initialLevel),
+    dripSpawner: window.AmberPhysics.createResinDripSpawner(initialLevel.hazards || []),
     track: window.AmberInput.DEFAULT_TRACK,
   };
 
@@ -97,6 +98,7 @@
     state.ringSystem = window.AmberPhysics.createRingSystem(cfg.rings, state.gearSystem);
     state.monitorA = window.AmberPhysics.createMotorMonitor(cfg);
     state.monitorB = window.AmberPhysics.createMotorMonitor(cfg);
+    state.dripSpawner = window.AmberPhysics.createResinDripSpawner(cfg.hazards || []);
   }
 
   function syncHud() {
@@ -280,6 +282,7 @@
       transitionTo(STATES.LOST);
       return;
     }
+    window.AmberPhysics.updateResinDripSpawner(state.dripSpawner, dt);
     for (const p of state.particles) {
       p.y += p.vy * dt;
       p.x += (p.vx + Math.sin(state.elapsed * 0.8 + p.phase) * 3) * dt;
@@ -533,6 +536,7 @@
       monitorA: window.AmberPhysics.getMotorMonitorSnapshot(state.monitorA),
       monitorB: window.AmberPhysics.getMotorMonitorSnapshot(state.monitorB),
     }),
+    getDrips: () => window.AmberPhysics.getResinDripSpawnerSnapshot(state.dripSpawner),
     getLevelConfig: () => window.AmberLevels.getLevelConfig(state.levelIndex),
   };
 

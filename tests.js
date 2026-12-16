@@ -627,6 +627,16 @@
   updateResinDripSpawner(spawner, 10.0); // clamped to 0.1s
   assert(snapD.drips.length === prevLen, "Snapshot is immutable");
 
+  // Phase 14 Milestone 2: Empty hazards & reset isolation
+  const emptySpawner = createResinDripSpawner(getLevelConfig(0).hazards || []);
+  updateResinDripSpawner(emptySpawner, 0.1);
+  assert(emptySpawner.valid && emptySpawner.drips.length === 0, "Empty hazards level creates valid empty spawner");
+
+  const resetSpawner = createResinDripSpawner([
+    { id: "h1", x: 480, target: "track", interval: 1.0, fallSpeed: 200, spawnY: 100, impactY: 300, initialDelay: 0.2 },
+  ]);
+  assert(resetSpawner.valid && resetSpawner.drips.length === 0, "Recreated spawner starts with zero drips");
+
   print(`All Tests (Potentiometer, Input, Renderer, Motors, Gears, Rings, Levels, Monitors, Spawner): ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);
